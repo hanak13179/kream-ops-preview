@@ -20,7 +20,7 @@ test('completion requires every unique shift item and no failed save',()=>{
 function screen({done=[],items=[{id:'a'}],required=['a','b'],typed={},failed=[],preview=false,fail=false,getRequiredIds,binary=false,qty=0,keepManual=false}={}){
  const state=createStepState('trial','2026-11-22');state.done=new Set(done);state.failed=new Set(failed);state.typed={...typed};const warn={textContent:''},saved=[],basket=[],opened=[];
  const host={innerHTML:'',contains:()=>true,querySelector:selector=>selector==='#osWarn'?warn:null};
- const context={state,items,key:'all',title:'Trial',shift:'morning',allIds:required,getRequiredIds,preview,t:ko=>ko,esc:String,name:p=>p.id,unitLabel:()=>'',picture:()=>'',parse:(_,s)=>Number(s),lastStock:()=>null,getQty:()=>qty,keepManual:()=>keepManual,yesNo:()=>binary,saveAvailability:async()=>{},qtyStep:()=>1,qtyDisplay:(_,q)=>q,suggest:()=>1,saveStock:async(p,v)=>{if(fail)throw Error('offline');saved.push(v);},setQty:(_,v)=>basket.push(v),openBasket:()=>opened.push(true),goRemaining:id=>opened.push(id)};
+ const context={busy:false,deliveryDatePending:false,isPreview:()=>false,user:{id:'test'},date:'2099-01-01',state,items,key:'all',title:'Trial',shift:'morning',allIds:required,getRequiredIds,preview,t:ko=>ko,esc:String,name:p=>p.id,unitLabel:()=>'',picture:()=>'',parse:(_,s)=>Number(s),lastStock:()=>null,getQty:()=>qty,keepManual:()=>keepManual,yesNo:()=>binary,saveAvailability:async()=>{},qtyStep:()=>1,qtyDisplay:(_,q)=>q,suggest:()=>1,saveStock:async(p,v)=>{if(fail)throw Error('offline');saved.push(v);},setQty:(_,v)=>basket.push(v),openBasket:()=>opened.push(true),goRemaining:id=>opened.push(id)};
  renderOrderSteps(host,context);
  const click=(os,extra={})=>host.onclick({target:{closest:()=>({dataset:{os,...extra}})}});
  return {state,host,warn,saved,basket,opened,click,draw:()=>renderOrderSteps(host,context)};
@@ -34,17 +34,17 @@ test('5 PM handover is checked again at finish, even before a screen refresh',as
 test('preview cannot finish or create a saved stock record',async()=>{const s=screen({preview:true,done:['a','b'],typed:{a:'2'}});s.state.index=1;s.draw();await s.click('basket');assert.deepEqual(s.opened,[]);assert.deepEqual(s.saved,[]);});
 
 test('actual basket submission blocks the game bypass and resumes the first unfinished category',async()=>{
- const app=fs.readFileSync(new URL('../app.mjs',import.meta.url),'utf8'),source=app.slice(app.indexOf('function submitCurrentBasket(){'),app.indexOf('function orderActionLabel(){'));
+ const app=fs.readFileSync(new URL('../app.mjs',import.meta.url),'utf8'),source=app.slice(app.indexOf('async function submitCurrentBasket(){'),app.indexOf('function orderActionLabel(){'));
  const state={done:new Set(['a']),failed:new Set(),key:'dessert'},calls=[];
- const context={screenRole:()=>'employee',confirm:()=>true,store:'finch',orderView:'steps',uncertain:true,stepStateFor:()=>state,orderCatalog:()=>[{id:'a',unit_confirmed:true,category:'디저트'},{id:'b',unit_confirmed:true,category:'포장·소모품'}],skipCount:()=>false,inShift:()=>true,shiftOf:()=> 'closing',countProgress,renderOrderArea:()=>calls.push('resume'),say:msg=>calls.push(msg),t:ko=>ko,run:async fn=>fn(),completeBasketSubmission:async()=>calls.push('submitted')};
+ const context={busy:false,deliveryDatePending:false,isPreview:()=>false,user:{id:'test'},date:'2099-01-01',screenRole:()=>'employee',confirm:()=>true,store:'finch',orderView:'steps',uncertain:true,stepStateFor:()=>state,orderCatalog:()=>[{id:'a',unit_confirmed:true,category:'디저트'},{id:'b',unit_confirmed:true,category:'포장·소모품'}],skipCount:()=>false,inShift:()=>true,shiftOf:()=> 'closing',countProgress,renderOrderArea:()=>calls.push('resume'),say:msg=>calls.push(msg),t:ko=>ko,run:async fn=>fn(),completeBasketSubmission:async()=>calls.push('submitted')};
  vm.createContext(context);vm.runInContext(source,context);await vm.runInContext('submitCurrentBasket()',context);assert(!calls.includes('submitted'));assert.equal(context.category,'포장·소모품');assert.equal(state.key,'');assert.match(calls[1],/아직 1개/);
  state.done.add('b');await vm.runInContext('submitCurrentBasket()',context);assert.equal(calls.at(-1),'submitted');
 });
 test('a manager can submit before every item is counted, after confirming',async()=>{
- const app=fs.readFileSync(new URL('../app.mjs',import.meta.url),'utf8'),source=app.slice(app.indexOf('function submitCurrentBasket(){'),app.indexOf('function orderActionLabel(){'));
+ const app=fs.readFileSync(new URL('../app.mjs',import.meta.url),'utf8'),source=app.slice(app.indexOf('async function submitCurrentBasket(){'),app.indexOf('function orderActionLabel(){'));
  const state={done:new Set(['a']),failed:new Set(),key:'dessert'},calls=[];let asked=0,answer=false;
  const base={screenRole:()=>'manager',confirm:()=>{asked++;return answer;},store:'finch',orderView:'steps',uncertain:true,stepStateFor:()=>state,orderCatalog:()=>[{id:'a',unit_confirmed:true,category:'디저트'},{id:'b',unit_confirmed:true,category:'포장·소모품'}],skipCount:()=>false,inShift:()=>true,shiftOf:()=> 'closing',countProgress,renderOrderArea:()=>calls.push('resume'),say:msg=>calls.push(msg),t:ko=>ko,run:async fn=>fn()};
- const src=app.slice(app.indexOf('function submitCurrentBasket(){'),app.indexOf('function orderActionLabel(){'));
+ const src=app.slice(app.indexOf('async function submitCurrentBasket(){'),app.indexOf('function orderActionLabel(){'));
  assert.match(src,/'owner','manager','general_manager','manager_factory_staff','manager_factory'/);assert.match(src,/confirm\(/);
 });
 test('game list distinguishes checked and pending rows without relying only on color',()=>{const s=screen({items:[{id:'a'},{id:'b'}],done:['a']});s.state.view='list';s.draw();assert.match(s.host.innerHTML,/os-row checked/);assert.match(s.host.innerHTML,/os-row pending/);assert.match(s.host.innerHTML,/確認|확인 완료/);assert.match(s.host.innerHTML,/미확인/);});

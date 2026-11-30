@@ -162,3 +162,20 @@ test('mixed staff keep store employee rights while factory managers use factory 
 });
 
 test('declining the receipt date prevents both saving and submission',async()=>{const {ctx,node}=fixture();let saves=0,sends=0;ctx.confirmDeliveryDate=async()=>false;ctx.saveDraft=async()=>{saves++;};ctx.submitDraft=async()=>{sends++;};vm.runInContext("orderView='grid';date=tomorrowToronto();cartOpen=true;renderOrderArea();",ctx);await node('#basketSubmit').onclick();assert.equal(saves,0);assert.equal(sends,0);assert.equal(vm.runInContext('quantities.milk',ctx),7);assert.equal(vm.runInContext('page',ctx),'order');});
+
+test('Midland managers confirm outside the busy lock, freeze background work and submit once',async()=>{
+ for(const manager of ['Yoon','훈재']){
+  const {ctx}=fixture();let accept,saves=0,sends=0;
+  ctx.render=()=>{};ctx.confirmDeliveryDate=()=>new Promise(resolve=>{accept=resolve;});
+  ctx.persistDraft=async()=>{saves++;};ctx.completeBasketSubmission=async()=>{sends++;};
+  ctx.managerName=manager;
+  vm.runInContext("store='midland';profile={role:'midland_owner',active:true,display_name:managerName};user={id:managerName};date=defaultReceiptDate();note='';draft={id:'midland-basket',revision:1,delivery_date:date,note:'',items:[{product_id:'milk',quantity:7}]};",ctx);
+  const pending=vm.runInContext('submitCurrentBasket()',ctx);
+  assert.equal(vm.runInContext('busy',ctx),false);assert.equal(vm.runInContext('deliveryDatePending',ctx),true);
+  await vm.runInContext('submitCurrentBasket()',ctx);
+  await vm.runInContext('run(async()=>{throw Error("background action must wait")})',ctx);
+  assert.equal(saves,0);assert.equal(sends,0);
+  accept(true);await pending;
+  assert.equal(saves,1);assert.equal(sends,1);assert.equal(vm.runInContext('deliveryDatePending',ctx),false);
+ }
+});
