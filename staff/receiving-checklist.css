@@ -30,3 +30,10 @@
 /* Quantities are edited directly, without browser increment/decrement arrows. */
 .receiving-checklist input[type="number"]{appearance:textfield;-moz-appearance:textfield}
 .receiving-checklist input[type="number"]::-webkit-inner-spin-button,.receiving-checklist input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+.receiving-result-heading,.receipt-heading-content{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.receiving-result-heading h2{margin:0;font-size:16px}
+.receiving-result-heading{margin-bottom:8px}
+.receipt-heading-content>strong{font-size:14px}
+.receipt-history-meta{font-size:12px;font-weight:400;line-height:1.5;color:#756653;white-space:normal}
+.receiving-history .receiving-record>summary{white-space:normal}

@@ -30,3 +30,18 @@ test('receipt quantities enforce finite precision and preserve half-box base uni
  const box={product_id:'chewy',name_ko:'오리지널 두바이쫀득쿠키',order_unit:'EA'};
  assert.equal(receiptInputQuantity(box,'0.5'),32);
 });
+
+test('late receipt keeps requested date as heading and shows server processing time and actor separately',()=>{
+ const original={...order,delivery_date:'2026-11-24',kream_order_items:[rows[0]]};
+ const record={id:'receipt-late',order_id:order.id,store_id:'finch',created_at:'2026-11-30T17:02:00Z',recorded_name:'민채원 <직원>',kream_receipt_items:[{product_id:'a',quantity:0}]};
+ const render=(lang='ko',completed=null,receipt=record)=>receivingLayout({t:(ko,en)=>lang==='en'?en:ko,esc,stores:[{id:'finch',name:'Finch'}],receipts:[receipt],dispatches:[],name:p=>lang==='en'?p.name_en:p.name_ko,lang},{list:[original],order:original,rows:[],writable:true,waiting:false,values:{},note:'',expanded:new Set(),completed,outstanding:()=>[]});
+ const completed={receipt_id:record.id,order_id:order.id,store_id:'finch',items:[],note:''};
+ const html=render('ko',completed);
+ assert.match(html,/2026-11-24 입고분/);assert.match(html,/2026-11-24 입고 완료/);
+ assert.match(html,/입고처리[^<]*2026\. 11\. 30\.[^<]*12:02/);assert.match(html,/처리자 민채원 &lt;직원>/);
+ assert.doesNotMatch(html,/2026-11-30 입고분|2026-11-30 입고 완료|민채원 <직원>/);
+ assert.match(html,/미입고 · 0/);
+ const en=render('en',completed);assert.match(en,/2026-11-24 delivery/);assert.match(en,/Processed Nov 30, 2026/);assert.match(en,/By /);assert.doesNotMatch(en,/입고처리|입고분|처리자/);
+ const missing=render('en',null,{...record,created_at:null});assert.match(missing,/Processing time not recorded/);
+ const invalid=render('ko',null,{...record,created_at:'invalid'});assert.match(invalid,/처리일시 미기록/);
+});
