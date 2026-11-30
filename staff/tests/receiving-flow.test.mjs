@@ -19,6 +19,12 @@ function setup(store='finch',rpc=async()=>({data:'ok'})){
  renderReceiving(host,c);return {host,c};
 }
 const choice=(host,id,value)=>host.querySelectorAll('[data-receive-choice]').find(b=>b.dataset.receiveProduct===id&&b.dataset.receiveChoice===value);
+test('reloading a completed missing confirmation does not create a new receiving form',()=>withEnvironment(async()=>{
+ const {host,c}=setup();c.receipts=[{id:'received-b',order_id:'order',store_id:'finch',created_at:'2026-11-25T11:00:00Z',kream_receipt_items:[item('b',2)]}];
+ c.receivingReviews=[{id:'missing-a',order_id:'order',store_id:'finch',created_at:'2026-11-25T12:00:00Z',expected_items:[item('a',4)],actual_items:[item('a',0)]}];
+ renderReceiving(host,c);assert.equal(host.querySelectorAll('[data-receive]').length,0);assert.equal(host.querySelectorAll('[data-receipt-store]').length,0);
+ assert.match(host.innerHTML,/입고 확인할 품목이 없어요/);assert.match(host.innerHTML,/미입고 ·/);assert.match(host.innerHTML,/미출고·미입고 내역/);
+}));
 test('real receiving handlers require explicit confirmation, preserve edited quantity and missing zero, and retry the identical payload',()=>withEnvironment(async()=>{
  const calls=[];const {host}=setup('finch',async(name,payload)=>{calls.push(structuredClone(payload));if(calls.length===1)return {error:new Error('connection uncertain')};return {data:payload.request_id}});
  const input=host.querySelectorAll('[data-receive]').find(x=>x.dataset.receive==='a');input.value='3';input.oninput();assert.equal(hasModuleEdits(),true);assert.equal(host.querySelector('#confirmReceipt').disabled,true);
