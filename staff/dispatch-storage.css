@@ -113,3 +113,6 @@
 @media(max-width:360px){.storage-dispatch .sd-flavor-rows tbody th{font-size:12px}.storage-dispatch .sd-short-store span:first-child{font-weight:500;letter-spacing:-.45px}}
 @media(pointer:coarse){.storage-dispatch .sd-flavor-rows .sd-actions button,.storage-dispatch .sd-flavor-rows input{min-height:44px}}
 @media(max-width:360px){.storage-dispatch .sd-completed .sd-short-store span:last-child{font-size:10px;letter-spacing:-.6px}}
+
+.storage-dispatch .sd-find-unchecked{font:inherit;font-size:11px;line-height:1.2;min-height:24px;padding:3px 6px;border:1px solid #e4bea9;border-radius:5px;background:#fff4ec;color:#9e452c;white-space:normal}
+.storage-dispatch .sd-located{outline:2px solid #f4512b;outline-offset:-2px}
