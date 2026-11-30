@@ -9,6 +9,7 @@ export function storageLocationNote(p,lang='ko'){
 export function storageZone(p,store){
  const n=compact(p.name_ko),g=compact(p.subgroup),cat=compact(p.category);
  if(g==='크림밤')return store==='midland'?'midland':'unassigned';
+ if(g==='사워도우'||/사워도우$/.test(n)||/sourdough$/i.test(String(p.name_en||'').trim()))return 'ambient';
  // Confirmed locations override broad packaging, dessert and powder groups.
  if(storageLocationNote(p))return 'ambient';
  if(/포장|소모품|생일용품|주방및포장용품/.test(cat+' '+g)||['커피빈','판매용커피빈','스플렌다'].includes(n))return 'supplies';
@@ -18,7 +19,7 @@ export function storageZone(p,store){
  if(/홀케이크|홀케익/.test(n+' '+g)||['소세지빵','소시지빵','바나나푸딩'].includes(n))return 'chilled-desserts';
  if(/^베이글(?:\(|$)/.test(n)||['생지','유부'].includes(n)||(/두바이|두쫀쿠/.test(n)&&!g.includes('재료')))return 'frozen';
  if(/티백|파우더/.test(n)||['설탕','황설탕','삼각김밥김','로투스','오레오','레이디핑거'].includes(n))return 'ambient';
- if(/냉동/.test(n)||['미니스콘','미니크루아상','휘낭시에','티라미수','아이스크림','사워도우'].includes(g))return 'frozen';
+ if(/냉동/.test(n)||['미니스콘','미니크루아상','휘낭시에','티라미수','아이스크림'].includes(g))return 'frozen';
  if(g==='쿠키'&&!/두바이|두쫀쿠|구찌|세트/.test(n))return 'frozen';
  // Rare cheesecake keeps its previously confirmed chilled location.
  if(['레어치즈케이크','시루','시루크럼블','요거트쇼트케이크','푸딩'].includes(g))return 'chilled-desserts';
