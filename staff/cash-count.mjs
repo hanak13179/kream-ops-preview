@@ -159,10 +159,27 @@ export function shareTips(cash, card, crew) {
   return {hours: money(hours), people: people.map((p, i) => ({...p, cash: c1[i], card: c2[i], total: money(c1[i] + c2[i])}))};
 }
 // After Tax(세금 포함)와 Before Tax(세금 전)는 더하지 않아요. 차이 = 세금 → 영수증 확인용
+// 영수증의 Net Sales(= Before Tax) + Taxes & Fees(한 줄) = After Tax (직원이 더하지 않아요). 세금을 아직 안 적었으면 ''
+export function afterTaxFrom(before, taxes, fees) {
+  const blank = x => x === '' || x == null;
+  return blank(before) || blank(taxes) ? '' : money((Number(before) || 0) + (Number(taxes) || 0) + (Number(fees) || 0));
+}
+// 예전 기록(After·Before만 있음)이나 시트에서 불러온 값: 세금·수수료를 나눠 알 수 없으면 차이를 세금 칸에 넣어요
+export function withTaxes(v) {
+  const blank = x => x === '' || x == null, out = {...v, taxes: blank(v.taxes) ? '' : v.taxes, fees: blank(v.fees) ? '' : v.fees};
+  // 영수증에 Taxes & Fees가 한 줄이라 한 칸에 모아요 (예전에 따로 적은 수수료는 합쳐요)
+  if (!blank(out.fees)) { out.taxes = money((Number(out.taxes) || 0) + Number(out.fees)); out.fees = ''; }
+  if (!blank(out.afterTax) && !blank(out.beforeTax)) {
+    const diff = money(Number(out.afterTax) - Number(out.beforeTax));
+    if (blank(out.taxes) || afterTaxFrom(out.beforeTax, out.taxes, out.fees) !== money(out.afterTax)) { out.taxes = diff; out.fees = ''; }
+  }
+  out.afterTax = afterTaxFrom(out.beforeTax, out.taxes, out.fees);
+  return out;
+}
 export function salesTotal(after, before) { return after === '' || before === '' || after == null || before == null ? '' : money((Number(after) || 0) - (Number(before) || 0)); }
 
 const memory = {store: '', date: ''};
-const blank = () => ({counts: {}, open: DEFAULT_FLOAT, cashSales: '', afterTax: '', beforeTax: '', total: '', cashTips: '', cardTips: '', crew: [], note: ''});
+const blank = () => ({counts: {}, open: DEFAULT_FLOAT, cashSales: '', afterTax: '', beforeTax: '', taxes: '', fees: '', total: '', cashTips: '', cardTips: '', crew: [], note: ''});
 function key(store, date) { return `kream-cash-${store}-${date}`; }
 function shiftDate(date, n) { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function prevDay(date) { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
@@ -171,10 +188,10 @@ function lastCrew(store) { try { return (JSON.parse(localStorage.getItem(crewKey
 function load(store, date) {
   try {
     const saved = JSON.parse(localStorage.getItem(key(store, date)) || 'null');
-    if (saved) return {...blank(), ...saved, crew: saved.crew || []};
+    if (saved) return withTaxes({...blank(), ...saved, crew: saved.crew || []});
     // 처음 여는 날: 어제 이 기기에서 센 '내일 오픈시재'를 오늘 오픈시재로
     const prev = JSON.parse(localStorage.getItem(key(store, prevDay(date))) || 'null');
-    return {...blank(), ...(prev ? {open: cashPlan({...blank(), ...prev}).nextOpen} : {}), crew: lastCrew(store)};   // 지난번 근무자 이름을 미리 채워요 (시간은 비움)
+    return {...blank(), ...(prev ? {open: cashPlan({...blank(), ...prev}).nextOpen, openFrom: prevDay(date)} : {}), crew: lastCrew(store)};   // 지난번 근무자 이름을 미리 채워요 (시간은 비움)
   } catch { return blank(); }
 }
 // 시트 박스 → 앱 화면 값 (시트가 기준: 누가 시트에서 고치면 앱에도 그대로 보여요)
@@ -182,13 +199,20 @@ export function fromSheetBox(box, base) {
   const v = {...base, counts: {}};
   DENOMS.forEach(([d], i) => { const n = Number(box.counts?.[i]) || 0; if (n) v.counts[String(d)] = n; });
   const opt = x => (x === '' || x == null ? '' : money(x));
-  if (box.open !== '' && box.open != null) v.open = money(box.open);
+  if (box.open !== '' && box.open != null) { v.open = money(box.open); v.openFrom = 'sheet'; }   // 시트에 적힌 오픈시재가 있으면 그게 기준
   v.cashSales = opt(box.pos); v.afterTax = opt(box.after); v.beforeTax = opt(box.before);
   v.cashTips = opt(box.cashTips); v.cardTips = opt(box.cardTips);
   v.crew = (box.crew || []).map(p => ({name: String(p.name || ''), hours: p.hours === '' || p.hours == null ? '' : Number(p.hours)}));
-  v.total = salesTotal(v.afterTax, v.beforeTax);
-  return v;
+  const n = withTaxes(v); n.total = salesTotal(n.afterTax, n.beforeTax);
+  return n;
 }
+// 전날 마감 박스 → 그날 남긴 돈(= 오늘 오픈시재). 아침에 따로 세지 않으니 이 금액을 오픈시재로 써요.
+// 지폐·동전을 하나도 안 센 박스(4호점 등)는 마감 금액이 없어서 null
+export function closingFloat(box) {
+  const v = fromSheetBox(box || {}, blank());
+  return Object.keys(v.counts).length ? cashPlan(v).nextOpen : null;
+}
+export const OPEN_LOOKBACK_DAYS = 7;   // 쉬는 날이 있어도 가장 최근 마감을 찾아요
 // 근무자 칸이 비었거나 이름만 있으면 📅 스케줄(출퇴근 기록, 없으면 게시된 스케줄)로 채워요
 export function crewFromSchedule(crew, schedule) {
   if (!schedule?.length) return null;
@@ -212,8 +236,15 @@ export function renderCashCount(host, c) {
     try {
       const got = await post({action: 'recordCash', op: 'getCash', store_id: store, count_date: date});
       if (tok !== syncTok || touched) return;   // 그 사이 다른 날짜로 바꿨거나 이미 입력을 시작했어요
+      const todayOpen = got.box && got.box.open !== '' && got.box.open != null;
       if (got.box) { v = fromSheetBox(got.box, v); synced = t('📋 시트에 저장된 값을 불러왔어요 (시트에서 고친 것도 보여요)', '📋 Loaded what is saved in the sheet (sheet edits show here too)'); }
-      else {
+      // 오늘 오픈시재가 시트에 아직 없으면: 시트의 가장 최근 마감에서 남긴 돈을 오픈시재로 보여줘요 (아침에 따로 안 세요)
+      if (!todayOpen && v.openFrom !== 'edited' && !SIMPLE_CASH_STORES.includes(store)) {   // 직접 고친 값은 그대로 둬요
+        const prev = await lastClose(store, date, () => tok !== syncTok || touched);
+        if (tok !== syncTok || touched) return;
+        if (prev) { v.open = prev.amount; v.openFrom = prev.date; keep(store, date, v); }
+      }
+      if (!got.box) {
         const app = await crewFromApp(store, date);
         const crew = crewFromSchedule(v.crew, app);
         if (tok !== syncTok || touched) return;
@@ -221,6 +252,18 @@ export function renderCashCount(host, c) {
       }
       draw();
     } catch { /* 인터넷이 안 되면 이 기기 값으로 계속 써요 */ }
+  }
+  // 어제부터 거꾸로 최대 OPEN_LOOKBACK_DAYS일: 지폐·동전을 센 가장 최근 마감 → {date, amount}
+  async function lastClose(store, date, stale) {
+    try {
+      for (let i = 1; i <= OPEN_LOOKBACK_DAYS; i++) {
+        if (stale()) return null;
+        const d = shiftDate(date, -i), got = await post({action: 'recordCash', op: 'getCash', store_id: store, count_date: d});
+        const amount = got.box ? closingFloat(got.box) : null;
+        if (amount != null) return {date: d, amount};
+      }
+    } catch { /* 못 불러오면 지금 보이는 오픈시재 그대로 */ }
+    return null;
   }
   // 📅 스케줄 페이지의 출퇴근 기록(없으면 게시된 스케줄)으로 오늘 근무자·시간
   async function crewFromApp(store, date, anyMode = false) {
@@ -285,6 +328,14 @@ export function renderCashCount(host, c) {
     split.busy = false; draw();
   }
 
+  // 오픈시재가 어디서 왔는지: 전날 마감에서 자동으로 채웠으면 그 날짜를 보여줘요
+  function openHint() {
+    if (v.openFrom === 'sheet') return t('📋 시트에 저장된 오픈시재', '📋 Opening float saved in the sheet');
+    if (v.openFrom === 'edited') return t('✏️ 직접 고친 값', '✏️ Entered by hand');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.openFrom || '')) return t(`전날 마감 기록이 없어 기본값 ${fmt(DEFAULT_FLOAT)} · 다르면 세서 고쳐 주세요`, `No previous close found, using ${fmt(DEFAULT_FLOAT)} · count and fix it if different`);
+    const d = esc(v.openFrom.slice(5).replace('-', '/'));
+    return `🌙 ${t(`${d} 마감 때 남긴 돈 (자동) · 아침에 안 세도 돼요`, `Left in the till at the ${d} close (auto) · no morning count needed`)}`;
+  }
   function draw() {
     const simple = SIMPLE_CASH_STORES.includes(memory.store);
     host.innerHTML = `<div class="cc">
@@ -299,7 +350,7 @@ export function renderCashCount(host, c) {
       </div>
       <div class="cc-card"><div class="cc-sum">
         <span>${t('합계 (TTL)', 'Total (TTL)')}</span><span class="big" id="ccTotal"></span>
-        ${num('ccOpen', t('오픈시재', 'Opening float'), v.open)}
+        ${num('ccOpen', t('오픈시재', 'Opening float'), v.open, `<span id="ccOpenHint">${openHint()}</span>`)}
         <span>${t('남는 현금 (합계 − 오픈시재)', 'Extra (total − float)')}</span><span class="big cc-sales" id="ccExtra"></span>
         <hr>
         ${num('ccCashSales', t('현금 매출 (POS)', 'Cash sales (POS)'), v.cashSales, t('Clover 리포트의 현금 매출', 'Cash sales on the Clover report'))}
@@ -309,9 +360,10 @@ export function renderCashCount(host, c) {
       <div class="cc-next">🌅 ${t('내일 오픈시재', 'Tomorrow’s opening float')}: <b id="ccNext"></b></div></div>
       `}
       <div class="cc-card"><h3>🧾 ${t('오늘 매출', 'Today’s sales')}</h3><div class="cc-sum">
-        ${num('ccAfterTax', 'After Tax Sales', v.afterTax, t('영수증 보고 적어요', 'From the receipt'))}
-        ${num('ccBeforeTax', 'Before Tax', v.beforeTax, t('영수증 보고 적어요', 'From the receipt'))}
-        <span>${t('세금 (After − Before)', 'Tax (After − Before)')}<span class="cc-auto">${t('자동', 'auto')}</span></span><span class="big" id="ccSalesTotal"></span>
+        ${num('ccBeforeTax', 'Net Sales', v.beforeTax, t('영수증의 Net Sales (세금 전)', 'Net Sales on the receipt (before tax)'))}
+        ${num('ccTaxes', 'Taxes &amp; Fees', v.taxes, t('영수증의 Taxes &amp; Fees (한 줄)', 'Taxes &amp; Fees line on the receipt'))}
+        <hr>
+        <span>After Tax Sales<span class="cc-auto">${t('자동', 'auto')}</span><small style="display:block;font-size:11px;color:#6b6555">Net Sales + Taxes &amp; Fees</small></span><span class="big" id="ccSalesTotal"></span>
       </div></div>
       <div class="cc-card"><h3>💝 ${t('오늘 팁', 'Today’s tips')}</h3><div class="cc-sum">
         ${num('ccCashTips', t('현금 팁', 'Cash tips'), v.cashTips, t('팁 통에 있는 돈 전부', 'Everything in the tip jar'))}
@@ -341,8 +393,8 @@ export function renderCashCount(host, c) {
     q('#ccBills').textContent = s.envelope ? billText(s.bills) + (s.extra - s.envelope > 0 ? ' · ' + t(`나머지 ${fmt(money(s.extra - s.envelope))}는 시재에 남겨요`, `keep ${fmt(money(s.extra - s.envelope))} in the till`) : '') : s.extra > 0 ? t('지폐로 뺄 수 있는 돈이 없어요 · 전부 시재에 남겨요', 'No bills to take out · keep it all in the till') : '';
     q('#ccNext').textContent = fmt(s.nextOpen);
     q('#ccTipTotal').textContent = fmt(money((Number(v.cashTips) || 0) + (Number(v.cardTips) || 0)));
-    v.total = salesTotal(v.afterTax, v.beforeTax);
-    q('#ccSalesTotal').textContent = v.total === '' ? '—' : fmt(v.total) + (Number(v.total) < 0 ? ' ⚠️ ' + t('After와 Before가 바뀐 것 같아요', 'After/Before look swapped') : '');
+    v.afterTax = afterTaxFrom(v.beforeTax, v.taxes, v.fees); v.total = salesTotal(v.afterTax, v.beforeTax);
+    q('#ccSalesTotal').textContent = v.afterTax !== '' ? fmt(v.afterTax) : v.beforeTax === '' ? '—' : t('Taxes & Fees를 적어 주세요', 'Enter Taxes & Fees');
     const sh = shareTips(v.cashTips, v.cardTips, v.crew), rows = (v.crew || []).map(p => ({name: String(p.name || '').trim(), hours: Math.max(0, Number(p.hours) || 0)}));
     let k = 0;
     rows.forEach((p, i) => {
@@ -369,13 +421,17 @@ export function renderCashCount(host, c) {
     const inp = host.querySelector(`input[data-d="${d}"]`); if (inp && document.activeElement !== inp) inp.value = n || '';
     refresh();
   }
-  const FIELDS = {ccOpen: 'open', ccCashSales: 'cashSales', ccAfterTax: 'afterTax', ccBeforeTax: 'beforeTax', ccCashTips: 'cashTips', ccCardTips: 'cardTips'};
+  const FIELDS = {ccOpen: 'open', ccCashSales: 'cashSales', ccBeforeTax: 'beforeTax', ccTaxes: 'taxes', ccCashTips: 'cashTips', ccCardTips: 'cardTips'};
 
   host.oninput = e => {
     const el = e.target; touched = true;
     if (el.dataset.d) return setCount(el.dataset.d, el.value);
     if (el.dataset.crew != null) { const p = v.crew[Number(el.dataset.crew)]; if (p) { p[el.dataset.k] = el.dataset.k === 'hours' ? (el.value === '' ? '' : Number(el.value)) : el.value; refresh(); } return; }
-    if (FIELDS[el.id]) { v[FIELDS[el.id]] = el.value === '' ? '' : money(el.value); refresh(); return; }
+    if (FIELDS[el.id]) {
+      v[FIELDS[el.id]] = el.value === '' ? '' : money(el.value);
+      if (el.id === 'ccOpen') { v.openFrom = 'edited'; const h = host.querySelector('#ccOpenHint'); if (h) h.textContent = openHint(); }
+      refresh(); return;
+    }
     if (el.id === 'ccNote') { v.note = el.value; keep(memory.store, memory.date, v); }
   };
   host.onchange = e => {
@@ -399,7 +455,7 @@ export function renderCashCount(host, c) {
       return say(t(`📅 스케줄에서 근무자 ${crew.length}명을 불러왔어요`, `📅 Filled ${crew.length} people from the schedule`));
     }
     if (b.dataset.cc === 'splitSave') return runSplit(true);
-    if (b.dataset.cc === 'clear') { if (!confirm(t('센 숫자와 입력한 매출을 모두 지울까요?', 'Clear everything?'))) return; v = blank(); keep(memory.store, memory.date, v); return draw(); }
+    if (b.dataset.cc === 'clear') { if (!confirm(t('센 숫자와 입력한 매출을 모두 지울까요?', 'Clear everything?'))) return; v = {...blank(), open: v.open, openFrom: v.openFrom}; keep(memory.store, memory.date, v); return draw(); }   // 다시 세도 오픈시재는 그대로
     if (b.dataset.cc === 'save') {
       if (c.preview || saving) return;
       const s = cashPlan(v);
@@ -407,7 +463,7 @@ export function renderCashCount(host, c) {
       if (!simple && !s.total && !confirm(t('합계가 $0이에요. 그래도 저장할까요?', 'Total is $0. Save anyway?'))) return;
       saving = true; b.disabled = true; b.textContent = t('저장 중…', 'Saving…');
       try {
-        const r = await fetch(SHEET_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({action: 'recordCash', key: SYNC_KEY, store_id: memory.store, count_date: memory.date, counts: simple ? {} : v.counts, open_float: simple ? null : s.open, simple, cash_sales: s.reported, after_tax: v.afterTax === '' ? null : v.afterTax, before_tax: v.beforeTax === '' ? null : v.beforeTax, total_sales: v.total === '' ? null : v.total, crew: shareTips(v.cashTips, v.cardTips, v.crew).people, cash_tips: v.cashTips === '' ? null : v.cashTips, card_tips: v.cardTips === '' ? null : v.cardTips, staff: c.profile?.display_name || '', note: v.note || ''})});
+        const r = await fetch(SHEET_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({action: 'recordCash', key: SYNC_KEY, store_id: memory.store, count_date: memory.date, counts: simple ? {} : v.counts, open_float: simple ? null : s.open, simple, cash_sales: s.reported, after_tax: v.afterTax === '' ? null : v.afterTax, before_tax: v.beforeTax === '' ? null : v.beforeTax, taxes_fees: v.taxes === '' ? null : v.taxes, total_sales: v.total === '' ? null : v.total, crew: shareTips(v.cashTips, v.cardTips, v.crew).people, cash_tips: v.cashTips === '' ? null : v.cashTips, card_tips: v.cardTips === '' ? null : v.cardTips, staff: c.profile?.display_name || '', note: v.note || ''})});
         const out = await r.json().catch(() => ({}));
         if (!r.ok || out.ok === false) throw Error(out.error || 'SAVE_FAILED');
         try { localStorage.setItem(crewKey(memory.store), JSON.stringify(shareTips(0, 0, v.crew).people.map(p => p.name).filter(Boolean))); } catch {}

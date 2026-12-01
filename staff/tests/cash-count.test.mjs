@@ -28,3 +28,42 @@ test('시트 박스를 앱 값으로 불러와요', async () => {
   assert.equal(crewFromSchedule([{name: 'A', hours: 4}], [{name: 'B', hours: 6.5}]), null);
   assert.equal(crewFromSchedule([], []), null);
 });
+
+test('전날 마감에서 남긴 돈이 오늘 오픈시재가 돼요 (아침에 안 세요)', async () => {
+  const {closingFloat} = await import('../cash-count.mjs');
+  // 시트 박스 counts 순서: $100 $50 $20 $10 $5 $2 $1 25¢ 10¢ 5¢ · 합계 $425, 오픈 $300 → 봉투 $125, 남긴 돈 $300
+  assert.equal(closingFloat({counts: [0, 3, 5, 2, 2, 15, 83, 128, 0, 0], open: 300}), 300);
+  // 남는 돈 $121 → 봉투 $120, $1은 남겨서 다음 날 오픈시재 $301
+  assert.equal(closingFloat({counts: [4, 0, 1, 0, 0, 0, 1, 0, 0, 0], open: 300}), 301);
+  // 센 게 없는 박스(4호점 등)·빈 박스는 마감 금액이 없어요
+  assert.equal(closingFloat({counts: [], open: '', pos: 40}), null);
+  assert.equal(closingFloat(null), null);
+});
+
+test('시트에 오픈시재가 적혀 있으면 그게 기준이에요', async () => {
+  const {fromSheetBox} = await import('../cash-count.mjs');
+  const v = fromSheetBox({counts: [], open: 250}, {counts: {}, open: 301, openFrom: '2026-11-29'});
+  assert.equal(v.open, 250); assert.equal(v.openFrom, 'sheet');
+  assert.equal(fromSheetBox({counts: [], open: ''}, {counts: {}, open: 301, openFrom: '2026-11-29'}).openFrom, '2026-11-29');
+});
+
+test('After Tax = Before Tax + 세금 + 수수료 (직원이 더하지 않아요)', async () => {
+  const {afterTaxFrom} = await import('../cash-count.mjs');
+  assert.equal(afterTaxFrom(1337.62, 159.14, ''), 1496.76);
+  assert.equal(afterTaxFrom(1337.62, 159.14, 12.5), 1509.26);
+  assert.equal(afterTaxFrom(0.1, 0.2, 0), 0.3);              // 소수점 오차 없이
+  assert.equal(afterTaxFrom(1337.62, '', 12.5), '');          // 세금을 아직 안 적었으면 계산 안 해요
+  assert.equal(afterTaxFrom('', 159.14, ''), '');
+});
+
+test('예전 기록·시트 값(After·Before만)은 차이를 세금 칸으로 옮겨요', async () => {
+  const {withTaxes, fromSheetBox} = await import('../cash-count.mjs');
+  const old = withTaxes({afterTax: 1496.76, beforeTax: 1337.62});
+  assert.deepEqual([old.taxes, old.fees, old.afterTax], [159.14, '', 1496.76]);
+  const merged = withTaxes({beforeTax: 1337.62, taxes: 159.14, fees: 12.5});   // 영수증엔 Taxes & Fees 한 줄 → 한 칸으로
+  assert.deepEqual([merged.taxes, merged.fees, merged.afterTax], [171.64, '', 1509.26]);
+  const v = fromSheetBox({counts: [], after: 1509.26, before: 1337.62}, {counts: {}, taxes: 171.64});
+  assert.deepEqual([v.taxes, v.afterTax, v.total], [171.64, 1509.26, 171.64]);
+  const changed = fromSheetBox({counts: [], after: 1500, before: 1337.62}, {counts: {}, taxes: 171.64});  // 시트에서 고쳤으면 시트 기준
+  assert.deepEqual([changed.taxes, changed.afterTax], [162.38, 1500]);
+});
