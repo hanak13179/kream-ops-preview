@@ -57,3 +57,14 @@ test('replacing a weekly block never deletes source rows before writing',()=>{
  c.writeBlock(sh,'# 2026-11-23 downtown',[['# 2026-11-23 downtown','header'],['','new']],[]);
  assert.equal(written.length,4);assert.equal(written[1][1],'new');assert.equal(written[3][0],'');
 });
+test('가능 시간 탭: 매장별로 직원이 적은 그대로, 안 적은 사람은 흐리게',()=>{
+ const {c}=script();
+ const rows=[{user_id:'a',name:'민지연',stores:['finch'],days:[{kind:'none'},{kind:'range',start_min:600,end_min:960},null,null,null,null,{kind:'all'}],prefs:{desired_hours:20,max_hours:30,want_max:false,note:'school',updated_at:null}},
+  {user_id:'b',name:'정우',stores:['finch','downtown'],days:[null,null,null,null,null,null,null],prefs:null}];
+ const t=c.availabilityTable(rows,'2026-12-01 16:10');
+ const jiyeon=t.out.find(r=>r[0]==='민지연'),jungwoo=t.out.filter(r=>r[0]==='정우');
+ assert.deepEqual(JSON.parse(JSON.stringify(jiyeon.slice(2,9))),['✗ 안 돼요','10:00–16:00','– 아직 안 적음','– 아직 안 적음','– 아직 안 적음','– 아직 안 적음','✓ 언제든']);
+ assert.deepEqual(JSON.parse(JSON.stringify(jiyeon.slice(9,12))),[20,30,'school']);
+ assert.equal(jungwoo.length,2);   // 1호점·4호점 두 곳에 다 보여요
+ assert.equal(jungwoo[0][12],'아직 안 적음');
+});

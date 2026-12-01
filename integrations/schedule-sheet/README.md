@@ -23,3 +23,7 @@ The frontend's `SCHEDULE_AUTO_SYNC` enables the status message. `SCHEDULE_SHEET_
 ## Verification
 
 Use a manager-only unresolved draft for temporary round-trip testing, restore its original time and identifier, verify all three store counts and training markers, and inspect actual edit-trigger/time-trigger executions. Sheet edits must be made through the UI for the installed edit trigger to fire; API writes do not fire it.
+
+## Staff availability tab
+
+`syncCycle` also calls `pullAvailabilityTab`, which asks `kream-team-sheet` for `pullAvailability` and rewrites the read-only `가능 시간 Availability` tab only when the fingerprint changes. Staff are grouped by store (1·3·4호점); people who have not entered anything are shown greyed as "아직 안 적음". Edits in this tab are not sent back to Operations. Apply `supabase/changes/team-availability-managers.sql`, redeploy `kream-team-sheet`, then paste the updated `Code.gs` into the company Apps Script project (no new triggers needed).

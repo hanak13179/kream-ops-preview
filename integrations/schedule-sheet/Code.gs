@@ -269,7 +269,7 @@ function pushBlock(sh, key) {
 
 
 // No public Google web app is required: the private minute trigger pulls server changes.
-function syncCycle(){pushDirty();pullServerUpdates();}
+function syncCycle(){pushDirty();pullServerUpdates();try{pullAvailabilityTab();}catch(e){console.log('Availability tab: '+e.message);}}
 function pullServerUpdates(){
  const lock=LockService.getScriptLock();if(!lock.tryLock(5000))return;
  try {
@@ -293,6 +293,39 @@ function pullServerUpdates(){
   props.setProperty('LAST_SERVER_PULL',JSON.stringify({at:new Date().toISOString(),changed}));
   console.log('Server to sheet: '+changed+' blocks updated');
  } finally {lock.releaseLock();}
+}
+
+// ── 직원 가능 시간 탭: 앱에서 직원이 적은 가능 시간을 1분마다 'Availability' 탭에 보여줘요 (읽기 전용, 바뀌었을 때만 다시 써요) ──
+const AVAIL_TAB='가능 시간 Availability';
+function availCell(a){return !a?'– 아직 안 적음':a.kind==='none'?'✗ 안 돼요':a.kind==='range'?`${hm(a.start_min)}–${hm(a.end_min)}`:'✓ 언제든';}
+function availabilityTable(rows,stamp){
+ const head=['이름 Name','매장 Store','월 Mon','화 Tue','수 Wed','목 Thu','금 Fri','토 Sat','일 Sun','원하는 시간 Wants/wk','주 최대 Max/wk','메모 Note','마지막 저장 Saved'];
+ const out=[[`직원 가능 시간 · 앱에서 직원이 적은 그대로예요 (여기서 고쳐도 앱에는 안 바뀌어요) · 업데이트 ${stamp}`],head],styles=[{row:0,bold:true,size:12},{row:1,bold:true,bg:'#efe9da'}];
+ STORES.forEach(st=>{
+  const list=rows.filter(r=>r.stores.indexOf(st)>=0);if(!list.length)return;
+  styles.push({row:out.length,bold:true,bg:STORE[st].bg});out.push([STORE[st].label]);
+  list.forEach(r=>{const p=r.prefs||{},set=r.days.some(Boolean)||r.prefs;
+   out.push([r.name,r.stores.map(s=>STORE[s].label).join(', ')].concat(r.days.map(availCell),[p.want_max?'💪 최대한 많이':(p.desired_hours==null?'':p.desired_hours),p.max_hours==null?'':p.max_hours,p.note||'',p.updated_at?Utilities.formatDate(new Date(p.updated_at),TZ,'yyyy-MM-dd HH:mm'):(set?'':'아직 안 적음')]));
+   if(!set)styles.push({row:out.length-1,color:'#9a9488',italic:true});
+  });
+ });
+ return {out,styles};
+}
+function pullAvailabilityTab(){
+ const props=PropertiesService.getScriptProperties();
+ const response=UrlFetchApp.fetch(props.getProperty('FUNCTION_URL'),{method:'post',contentType:'application/json',headers:{'x-kream-sheet-secret':props.getProperty('TEAM_SHEET_SECRET')},payload:JSON.stringify({action:'pullAvailability'}),muteHttpExceptions:true});
+ const res=JSON.parse(response.getContentText()||'{}');if(response.getResponseCode()!==200||!res.ok)throw new Error('Server availability read failed');
+ if(props.getProperty('AVAIL_FINGERPRINT')===res.fingerprint&&scheduleSpreadsheet().getSheetByName(AVAIL_TAB))return;
+ const sh=sheetNamed(AVAIL_TAB),t=availabilityTable(res.rows||[],Utilities.formatDate(new Date(),TZ,'yyyy-MM-dd HH:mm'));
+ const width=Math.max(...t.out.map(r=>r.length)),grid=t.out.map(r=>r.concat(Array(width-r.length).fill('')));
+ if(grid.length>sh.getMaxRows())sh.insertRowsAfter(sh.getMaxRows(),grid.length-sh.getMaxRows());
+ if(width>sh.getMaxColumns())sh.insertColumnsAfter(sh.getMaxColumns(),width-sh.getMaxColumns());
+ sh.getRange(1,1,grid.length,width).setValues(grid).setBackground(null).setFontWeight('normal').setFontStyle('normal').setFontColor('#2b2a26').setFontSize(10).setWrap(true).setVerticalAlignment('top');
+ if(sh.getLastRow()>grid.length)sh.getRange(grid.length+1,1,sh.getLastRow()-grid.length,sh.getMaxColumns()).clearContent().setBackground(null);
+ t.styles.forEach(s=>{const r=sh.getRange(1+s.row,1,1,width);if(s.bg)r.setBackground(s.bg);if(s.bold)r.setFontWeight('bold');if(s.color)r.setFontColor(s.color);if(s.size)r.setFontSize(s.size);if(s.italic)r.setFontStyle('italic');});
+ sh.setFrozenRows(2);sh.setFrozenColumns(1);
+ props.setProperty('AVAIL_FINGERPRINT',res.fingerprint);
+ console.log('Availability tab updated: '+(res.rows||[]).length+' people');
 }
 function readTrainingRows(sh,week,store){
  if(!sh.getLastRow())return [];
