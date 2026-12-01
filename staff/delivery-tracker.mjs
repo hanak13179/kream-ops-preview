@@ -139,7 +139,7 @@ async function logToSheet(run, c) {
   try {
     const r = await fetch(DELIVERY_SHEET_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({key: SHEET_KEY, action: 'logDelivery', row: sheetRow(run)})});
     const out = await r.json().catch(() => ({}));
-    if (!r.ok || out.ok === false) return false;
+    if (!r.ok || out.ok !== true) return false;
     const {error} = await c.db.rpc('kream_mark_delivery_logged', {run_id: run.id});
     return !error;
   } catch { return false; }
@@ -201,11 +201,12 @@ async function end() {
 
 /** 기사(공장) 화면: 배달 시작/끝 패널. c: {db, t, esc, user, preview} */
 export async function renderDriverPanel(host, c) {
-  ensureStyle(); tracker.host = host; tracker.c = c;
+  ensureStyle(); if (tracker.c?.user?.id && tracker.c.user.id !== c.user?.id) clearDeliveryState(); tracker.host = host; tracker.c = c;
   draw();
   if (c.preview || tracker.run || !c.db || !c.user?.id) return;
   // 앱을 다시 열었을 때: 진행 중인 배달을 이어가요
   const {data} = await c.db.from('kream_delivery_runs').select('*').eq('driver_id', c.user.id).is('ended_at', null).maybeSingle();
+  if (tracker.c !== c || !host.isConnected || c.preview) return;
   if (data && !tracker.run) { begin(data); draw(); }
   retryUnlogged(c);
 }
@@ -215,6 +216,7 @@ const storeView = {timer: null, host: null, c: null, runs: [], at: 0};
 async function refreshStore() {
   const {host, c} = storeView; if (!host?.isConnected || !c?.db) { clearInterval(storeView.timer); storeView.timer = null; return; }
   const {data, error} = await c.db.from('kream_delivery_runs').select('id,driver_name,started_at,ended_at,km,last_lat,last_lng,last_at').is('ended_at', null).order('started_at', {ascending: false}).limit(3);
+  if (storeView.c !== c || storeView.host !== host || !host.isConnected) return;
   if (!error) { storeView.runs = data || []; storeView.at = Date.now(); }
   host.innerHTML = storeDeliveryHtml(storeView.runs, c);
 }
@@ -225,4 +227,13 @@ export function renderStoreDelivery(host, c) {
   if (c.preview || !c.db) return;
   if (Date.now() - storeView.at > 20000) refreshStore();   // 화면을 옮길 때마다 묻지 않게 (20초 안에는 있던 값으로)
   if (!storeView.timer) storeView.timer = setInterval(refreshStore, STORE_REFRESH_MS);
+}
+
+/** Stop this device's GPS and clear cached locations when signing out. Server run stays resumable by its driver. */
+export function clearDeliveryState() {
+  stopWatching();
+  Object.assign(tracker,{run:null,odo:null,lastFix:null,lastSent:null,c:null,host:null,busy:false,msg:'',err:false,gps:'idle'});
+  persist(); retried=false;
+  clearInterval(storeView.timer);
+  Object.assign(storeView,{timer:null,host:null,c:null,runs:[],at:0});
 }

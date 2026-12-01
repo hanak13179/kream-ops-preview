@@ -22,9 +22,13 @@ begin
   where kream_stock_rules.weekday_base is distinct from excluded.weekday_base or kream_stock_rules.weekend_base is distinct from excluded.weekend_base;
  get diagnostics n_rules = row_count;
 
- update public.kream_stock s set minimum=v.qty,revision=s.revision+1,updated_at=clock_timestamp()
-  from (values ('milk',6::numeric),('oat',2),('sheet-95962d88b9',2)) v(product_id,qty)
-  where s.product_id=v.product_id and s.store_id in ('downtown','midland','richmond-hill','finch') and s.minimum is distinct from v.qty;
+ insert into public.kream_stock(store_id,product_id,on_hand,minimum,counted_by)
+ select s.id,v.product_id,null,v.qty,who
+ from (values ('milk',6::numeric),('oat',2),('sheet-95962d88b9',2)) v(product_id,qty)
+ join public.kream_catalog c on c.id=v.product_id
+ cross join public.kream_stores s where s.id in ('downtown','midland','richmond-hill','finch')
+ on conflict(store_id,product_id) do update set minimum=excluded.minimum,revision=kream_stock.revision+1,updated_at=clock_timestamp()
+ where kream_stock.minimum is distinct from excluded.minimum;
  get diagnostics n_stock = row_count;
 
  raise notice 'dairy minimums: % rules set, % stock minimums updated', n_rules, n_stock;

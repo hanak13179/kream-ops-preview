@@ -1,6 +1,6 @@
 begin;
 insert into auth.users(id,email) values('42000000-0000-4000-8000-000000000001','delivery-driver@example.invalid'),('42000000-0000-4000-8000-000000000002','delivery-store@example.invalid'),('42000000-0000-4000-8000-000000000003','delivery-driver2@example.invalid');
-insert into public.kream_profiles(user_id,display_name,role,active) values('42000000-0000-4000-8000-000000000001','Driver','factory',true),('42000000-0000-4000-8000-000000000002','Store','employee',true),('42000000-0000-4000-8000-000000000003','Driver two','factory',true);
+insert into public.kream_profiles(user_id,display_name,role,active) values('42000000-0000-4000-8000-000000000001','Driver','factory',true),('42000000-0000-4000-8000-000000000002','Store','employee',true),('42000000-0000-4000-8000-000000000003','Driver two','factory',true) on conflict(user_id) do update set display_name=excluded.display_name,role=excluded.role,active=excluded.active,access_blocked=false;
 set local role anon;
 do $$ begin
  begin perform count(*) from public.kream_delivery_runs;raise exception 'FAIL anon read';exception when insufficient_privilege then null;end;
@@ -57,6 +57,18 @@ do $$ declare rid uuid:='43000000-0000-4000-8000-000000000001';r jsonb;r2 jsonb;
  if public.kream_start_delivery(gen_random_uuid())=rid then raise exception 'FAIL new run reused ended run';end if;
 end $$;
 reset role;
+-- Blocked or demoted drivers must lose access even while a delivery is active.
+update public.kream_profiles set access_blocked=true where user_id='42000000-0000-4000-8000-000000000001';
+select set_config('request.jwt.claim.sub','42000000-0000-4000-8000-000000000001',true);
+set local role authenticated;
+do $$ begin
+ if exists(select 1 from public.kream_delivery_runs) then raise exception 'FAIL blocked driver can read';end if;
+ begin perform public.kream_start_delivery(gen_random_uuid());raise exception 'FAIL blocked start';exception when insufficient_privilege then null;end;
+ begin perform public.kream_update_delivery('43000000-0000-4000-8000-000000000001',43.7,-79.4,1,1);raise exception 'FAIL blocked update';exception when insufficient_privilege then null;end;
+ begin perform public.kream_end_delivery('43000000-0000-4000-8000-000000000001',1);raise exception 'FAIL blocked end';exception when insufficient_privilege then null;end;
+end $$;
+reset role;
+update public.kream_profiles set access_blocked=false where user_id='42000000-0000-4000-8000-000000000001';
 -- 끝난 배달 기록은 매장 직원에게 안 보여요
 select set_config('request.jwt.claim.sub','42000000-0000-4000-8000-000000000002',true);
 set local role authenticated;

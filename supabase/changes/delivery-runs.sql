@@ -27,14 +27,15 @@ revoke all on public.kream_delivery_runs from public,anon,authenticated;
 grant select on public.kream_delivery_runs to authenticated;
 -- 진행 중인 배달: 모든 직원이 봐요 (매장에서 위치 확인). 끝난 배달(km 기록): 공장·사장만.
 create policy delivery_read on public.kream_delivery_runs for select to authenticated using(
- kream_private.current_role() is not null and (ended_at is null or driver_id=auth.uid() or kream_private.current_role() in ('owner','factory')));
+ exists(select 1 from public.kream_profiles p where p.user_id=auth.uid() and p.active and not coalesce(p.access_blocked,false)) and (ended_at is null or driver_id=auth.uid() or kream_private.current_role() in ('owner','factory')));
 
 -- 배달 시작: 이미 진행 중이면 그 배달을 이어가요 (앱을 다시 열어도 같은 배달)
 create function public.kream_start_delivery(request_id uuid) returns uuid
 language plpgsql security definer set search_path='' as $$
 declare existing public.kream_delivery_runs%rowtype; who text;
 begin
- if auth.uid() is null or request_id is null or coalesce(kream_private.current_role(),'') not in ('owner','factory') then raise exception 'Factory access required' using errcode='42501';end if;
+ if auth.uid() is null or request_id is null or not coalesce(kream_private.can_factory_checklist(false),false) then raise exception 'Factory access required' using errcode='42501';end if;
+ perform pg_advisory_xact_lock(hashtextextended('kream-delivery:'||auth.uid()::text,0));
  select * into existing from public.kream_delivery_runs where driver_id=auth.uid() and ended_at is null;
  if found then return existing.id;end if;
  select * into existing from public.kream_delivery_runs where id=request_id;
@@ -52,9 +53,9 @@ end;$$;
 create function public.kream_update_delivery(run_id uuid,lat double precision,lng double precision,accuracy_m real,total_km numeric) returns void
 language plpgsql security definer set search_path='' as $$
 begin
- if auth.uid() is null then raise exception 'Authentication required' using errcode='42501';end if;
+ if auth.uid() is null or not coalesce(kream_private.can_factory_checklist(false),false) then raise exception 'Factory access required' using errcode='42501';end if;
  if lat is null or lng is null or lat not between -90 and 90 or lng not between -180 and 180 or lat::text in ('NaN','Infinity','-Infinity') or lng::text in ('NaN','Infinity','-Infinity')
-    or total_km is null or total_km<0 or total_km>2000 or (accuracy_m is not null and (accuracy_m<0 or accuracy_m::text='NaN')) then raise exception 'Invalid location' using errcode='22023';end if;
+    or total_km is null or total_km::text in ('NaN','Infinity','-Infinity') or total_km<0 or total_km>2000 or (accuracy_m is not null and (accuracy_m<0 or accuracy_m::text in ('NaN','Infinity','-Infinity'))) then raise exception 'Invalid location' using errcode='22023';end if;
  update public.kream_delivery_runs set last_lat=lat,last_lng=lng,last_accuracy_m=accuracy_m,last_at=now(),km=greatest(km,round(total_km,2))
   where id=run_id and driver_id=auth.uid() and ended_at is null;
  if not found then raise exception 'Delivery not active' using errcode='40001';end if;
@@ -65,8 +66,8 @@ create function public.kream_end_delivery(run_id uuid,total_km numeric) returns 
 language plpgsql security definer set search_path='' as $$
 declare r public.kream_delivery_runs%rowtype;
 begin
- if auth.uid() is null then raise exception 'Authentication required' using errcode='42501';end if;
- if total_km is null or total_km<0 or total_km>2000 then raise exception 'Invalid distance' using errcode='22023';end if;
+ if auth.uid() is null or not coalesce(kream_private.can_factory_checklist(false),false) then raise exception 'Factory access required' using errcode='42501';end if;
+ if total_km is null or total_km::text in ('NaN','Infinity','-Infinity') or total_km<0 or total_km>2000 then raise exception 'Invalid distance' using errcode='22023';end if;
  update public.kream_delivery_runs set ended_at=coalesce(ended_at,now()),km=case when ended_at is null then greatest(km,round(total_km,2)) else km end,
    last_lat=null,last_lng=null,last_accuracy_m=null
   where id=run_id and driver_id=auth.uid() returning * into r;
@@ -78,7 +79,7 @@ end;$$;
 create function public.kream_mark_delivery_logged(run_id uuid) returns void
 language plpgsql security definer set search_path='' as $$
 begin
- if auth.uid() is null then raise exception 'Authentication required' using errcode='42501';end if;
+ if auth.uid() is null or not coalesce(kream_private.can_factory_checklist(false),false) then raise exception 'Factory access required' using errcode='42501';end if;
  update public.kream_delivery_runs set sheet_logged_at=coalesce(sheet_logged_at,now()) where id=run_id and driver_id=auth.uid() and ended_at is not null;
  if not found then raise exception 'Unknown delivery' using errcode='42501';end if;
 end;$$;

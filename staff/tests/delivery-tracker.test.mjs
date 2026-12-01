@@ -71,3 +71,10 @@ test('첫 점이 엉뚱한 곳이면 3번 뒤 다시 잡고, 그 뒤로는 정�
   odo.add({lat: 43.71, lng: -79.40, accuracy: 10, time: 150000});     // 2분에 1.1km
   assert.ok(Math.abs(odo.km - 1.11) < 0.01, String(odo.km));
 });
+
+test('signing out stops GPS, releases wake lock and removes the cached delivery location',async()=>{
+ const {clearDeliveryState}=await import('../delivery-tracker.mjs');
+ let removed=false;const prior=globalThis.localStorage;
+ globalThis.localStorage={removeItem:k=>{assert.equal(k,'kream-delivery-run-v1');removed=true;}};
+ try{clearDeliveryState();assert.equal(removed,true);clearDeliveryState();}finally{globalThis.localStorage=prior;}
+});
