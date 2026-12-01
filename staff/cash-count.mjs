@@ -159,7 +159,7 @@ export function shareTips(cash, card, crew) {
   return {hours: money(hours), people: people.map((p, i) => ({...p, cash: c1[i], card: c2[i], total: money(c1[i] + c2[i])}))};
 }
 // After Tax(세금 포함)와 Before Tax(세금 전)는 더하지 않아요. 차이 = 세금 → 영수증 확인용
-// 영수증의 Before Tax + 세금 + 수수료 = After Tax (직원이 더하지 않아요). 세금을 아직 안 적었으면 ''
+// 영수증의 Net Sales(= Before Tax) + 세금 + 수수료 = After Tax (직원이 더하지 않아요). 세금을 아직 안 적었으면 ''
 export function afterTaxFrom(before, taxes, fees) {
   const blank = x => x === '' || x == null;
   return blank(before) || blank(taxes) ? '' : money((Number(before) || 0) + (Number(taxes) || 0) + (Number(fees) || 0));
@@ -358,11 +358,11 @@ export function renderCashCount(host, c) {
       <div class="cc-next">🌅 ${t('내일 오픈시재', 'Tomorrow’s opening float')}: <b id="ccNext"></b></div></div>
       `}
       <div class="cc-card"><h3>🧾 ${t('오늘 매출', 'Today’s sales')}</h3><div class="cc-sum">
-        ${num('ccBeforeTax', 'Before Tax', v.beforeTax, t('영수증의 Before Tax', 'Before Tax on the receipt'))}
+        ${num('ccBeforeTax', 'Net Sales', v.beforeTax, t('영수증의 Net Sales (세금 전)', 'Net Sales on the receipt (before tax)'))}
         ${num('ccTaxes', t('세금 Taxes', 'Taxes'), v.taxes, t('영수증의 세금', 'Taxes on the receipt'))}
         ${num('ccFees', t('수수료 Fees', 'Fees'), v.fees, t('영수증의 수수료 · 없으면 비워 두세요', 'Fees on the receipt · leave blank if none'))}
         <hr>
-        <span>After Tax Sales<span class="cc-auto">${t('자동', 'auto')}</span><small style="display:block;font-size:11px;color:#6b6555">Before Tax + ${t('세금', 'taxes')} + ${t('수수료', 'fees')}</small></span><span class="big" id="ccSalesTotal"></span>
+        <span>After Tax Sales<span class="cc-auto">${t('자동', 'auto')}</span><small style="display:block;font-size:11px;color:#6b6555">Net Sales + ${t('세금', 'taxes')} + ${t('수수료', 'fees')}</small></span><span class="big" id="ccSalesTotal"></span>
       </div></div>
       <div class="cc-card"><h3>💝 ${t('오늘 팁', 'Today’s tips')}</h3><div class="cc-sum">
         ${num('ccCashTips', t('현금 팁', 'Cash tips'), v.cashTips, t('팁 통에 있는 돈 전부', 'Everything in the tip jar'))}
