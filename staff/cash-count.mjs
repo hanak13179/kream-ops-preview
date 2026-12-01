@@ -159,10 +159,25 @@ export function shareTips(cash, card, crew) {
   return {hours: money(hours), people: people.map((p, i) => ({...p, cash: c1[i], card: c2[i], total: money(c1[i] + c2[i])}))};
 }
 // After Tax(세금 포함)와 Before Tax(세금 전)는 더하지 않아요. 차이 = 세금 → 영수증 확인용
+// 영수증의 Before Tax + 세금 + 수수료 = After Tax (직원이 더하지 않아요). 세금을 아직 안 적었으면 ''
+export function afterTaxFrom(before, taxes, fees) {
+  const blank = x => x === '' || x == null;
+  return blank(before) || blank(taxes) ? '' : money((Number(before) || 0) + (Number(taxes) || 0) + (Number(fees) || 0));
+}
+// 예전 기록(After·Before만 있음)이나 시트에서 불러온 값: 세금·수수료를 나눠 알 수 없으면 차이를 세금 칸에 넣어요
+export function withTaxes(v) {
+  const blank = x => x === '' || x == null, out = {...v, taxes: blank(v.taxes) ? '' : v.taxes, fees: blank(v.fees) ? '' : v.fees};
+  if (!blank(out.afterTax) && !blank(out.beforeTax)) {
+    const diff = money(Number(out.afterTax) - Number(out.beforeTax));
+    if (blank(out.taxes) || afterTaxFrom(out.beforeTax, out.taxes, out.fees) !== money(out.afterTax)) { out.taxes = diff; out.fees = ''; }
+  }
+  out.afterTax = afterTaxFrom(out.beforeTax, out.taxes, out.fees);
+  return out;
+}
 export function salesTotal(after, before) { return after === '' || before === '' || after == null || before == null ? '' : money((Number(after) || 0) - (Number(before) || 0)); }
 
 const memory = {store: '', date: ''};
-const blank = () => ({counts: {}, open: DEFAULT_FLOAT, cashSales: '', afterTax: '', beforeTax: '', total: '', cashTips: '', cardTips: '', crew: [], note: ''});
+const blank = () => ({counts: {}, open: DEFAULT_FLOAT, cashSales: '', afterTax: '', beforeTax: '', taxes: '', fees: '', total: '', cashTips: '', cardTips: '', crew: [], note: ''});
 function key(store, date) { return `kream-cash-${store}-${date}`; }
 function shiftDate(date, n) { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function prevDay(date) { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
@@ -171,7 +186,7 @@ function lastCrew(store) { try { return (JSON.parse(localStorage.getItem(crewKey
 function load(store, date) {
   try {
     const saved = JSON.parse(localStorage.getItem(key(store, date)) || 'null');
-    if (saved) return {...blank(), ...saved, crew: saved.crew || []};
+    if (saved) return withTaxes({...blank(), ...saved, crew: saved.crew || []});
     // 처음 여는 날: 어제 이 기기에서 센 '내일 오픈시재'를 오늘 오픈시재로
     const prev = JSON.parse(localStorage.getItem(key(store, prevDay(date))) || 'null');
     return {...blank(), ...(prev ? {open: cashPlan({...blank(), ...prev}).nextOpen, openFrom: prevDay(date)} : {}), crew: lastCrew(store)};   // 지난번 근무자 이름을 미리 채워요 (시간은 비움)
@@ -186,8 +201,8 @@ export function fromSheetBox(box, base) {
   v.cashSales = opt(box.pos); v.afterTax = opt(box.after); v.beforeTax = opt(box.before);
   v.cashTips = opt(box.cashTips); v.cardTips = opt(box.cardTips);
   v.crew = (box.crew || []).map(p => ({name: String(p.name || ''), hours: p.hours === '' || p.hours == null ? '' : Number(p.hours)}));
-  v.total = salesTotal(v.afterTax, v.beforeTax);
-  return v;
+  const n = withTaxes(v); n.total = salesTotal(n.afterTax, n.beforeTax);
+  return n;
 }
 // 전날 마감 박스 → 그날 남긴 돈(= 오늘 오픈시재). 아침에 따로 세지 않으니 이 금액을 오픈시재로 써요.
 // 지폐·동전을 하나도 안 센 박스(4호점 등)는 마감 금액이 없어서 null
@@ -343,9 +358,11 @@ export function renderCashCount(host, c) {
       <div class="cc-next">🌅 ${t('내일 오픈시재', 'Tomorrow’s opening float')}: <b id="ccNext"></b></div></div>
       `}
       <div class="cc-card"><h3>🧾 ${t('오늘 매출', 'Today’s sales')}</h3><div class="cc-sum">
-        ${num('ccAfterTax', 'After Tax Sales', v.afterTax, t('영수증 보고 적어요', 'From the receipt'))}
-        ${num('ccBeforeTax', 'Before Tax', v.beforeTax, t('영수증 보고 적어요', 'From the receipt'))}
-        <span>${t('세금 (After − Before)', 'Tax (After − Before)')}<span class="cc-auto">${t('자동', 'auto')}</span></span><span class="big" id="ccSalesTotal"></span>
+        ${num('ccBeforeTax', 'Before Tax', v.beforeTax, t('영수증의 Before Tax', 'Before Tax on the receipt'))}
+        ${num('ccTaxes', t('세금 Taxes', 'Taxes'), v.taxes, t('영수증의 세금', 'Taxes on the receipt'))}
+        ${num('ccFees', t('수수료 Fees', 'Fees'), v.fees, t('영수증의 수수료 · 없으면 비워 두세요', 'Fees on the receipt · leave blank if none'))}
+        <hr>
+        <span>After Tax Sales<span class="cc-auto">${t('자동', 'auto')}</span><small style="display:block;font-size:11px;color:#6b6555">Before Tax + ${t('세금', 'taxes')} + ${t('수수료', 'fees')}</small></span><span class="big" id="ccSalesTotal"></span>
       </div></div>
       <div class="cc-card"><h3>💝 ${t('오늘 팁', 'Today’s tips')}</h3><div class="cc-sum">
         ${num('ccCashTips', t('현금 팁', 'Cash tips'), v.cashTips, t('팁 통에 있는 돈 전부', 'Everything in the tip jar'))}
@@ -375,8 +392,8 @@ export function renderCashCount(host, c) {
     q('#ccBills').textContent = s.envelope ? billText(s.bills) + (s.extra - s.envelope > 0 ? ' · ' + t(`나머지 ${fmt(money(s.extra - s.envelope))}는 시재에 남겨요`, `keep ${fmt(money(s.extra - s.envelope))} in the till`) : '') : s.extra > 0 ? t('지폐로 뺄 수 있는 돈이 없어요 · 전부 시재에 남겨요', 'No bills to take out · keep it all in the till') : '';
     q('#ccNext').textContent = fmt(s.nextOpen);
     q('#ccTipTotal').textContent = fmt(money((Number(v.cashTips) || 0) + (Number(v.cardTips) || 0)));
-    v.total = salesTotal(v.afterTax, v.beforeTax);
-    q('#ccSalesTotal').textContent = v.total === '' ? '—' : fmt(v.total) + (Number(v.total) < 0 ? ' ⚠️ ' + t('After와 Before가 바뀐 것 같아요', 'After/Before look swapped') : '');
+    v.afterTax = afterTaxFrom(v.beforeTax, v.taxes, v.fees); v.total = salesTotal(v.afterTax, v.beforeTax);
+    q('#ccSalesTotal').textContent = v.afterTax !== '' ? fmt(v.afterTax) : v.beforeTax === '' ? '—' : t('세금을 적어 주세요', 'Enter taxes');
     const sh = shareTips(v.cashTips, v.cardTips, v.crew), rows = (v.crew || []).map(p => ({name: String(p.name || '').trim(), hours: Math.max(0, Number(p.hours) || 0)}));
     let k = 0;
     rows.forEach((p, i) => {
@@ -403,7 +420,7 @@ export function renderCashCount(host, c) {
     const inp = host.querySelector(`input[data-d="${d}"]`); if (inp && document.activeElement !== inp) inp.value = n || '';
     refresh();
   }
-  const FIELDS = {ccOpen: 'open', ccCashSales: 'cashSales', ccAfterTax: 'afterTax', ccBeforeTax: 'beforeTax', ccCashTips: 'cashTips', ccCardTips: 'cardTips'};
+  const FIELDS = {ccOpen: 'open', ccCashSales: 'cashSales', ccBeforeTax: 'beforeTax', ccTaxes: 'taxes', ccFees: 'fees', ccCashTips: 'cashTips', ccCardTips: 'cardTips'};
 
   host.oninput = e => {
     const el = e.target; touched = true;
@@ -445,7 +462,7 @@ export function renderCashCount(host, c) {
       if (!simple && !s.total && !confirm(t('합계가 $0이에요. 그래도 저장할까요?', 'Total is $0. Save anyway?'))) return;
       saving = true; b.disabled = true; b.textContent = t('저장 중…', 'Saving…');
       try {
-        const r = await fetch(SHEET_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({action: 'recordCash', key: SYNC_KEY, store_id: memory.store, count_date: memory.date, counts: simple ? {} : v.counts, open_float: simple ? null : s.open, simple, cash_sales: s.reported, after_tax: v.afterTax === '' ? null : v.afterTax, before_tax: v.beforeTax === '' ? null : v.beforeTax, total_sales: v.total === '' ? null : v.total, crew: shareTips(v.cashTips, v.cardTips, v.crew).people, cash_tips: v.cashTips === '' ? null : v.cashTips, card_tips: v.cardTips === '' ? null : v.cardTips, staff: c.profile?.display_name || '', note: v.note || ''})});
+        const r = await fetch(SHEET_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({action: 'recordCash', key: SYNC_KEY, store_id: memory.store, count_date: memory.date, counts: simple ? {} : v.counts, open_float: simple ? null : s.open, simple, cash_sales: s.reported, after_tax: v.afterTax === '' ? null : v.afterTax, before_tax: v.beforeTax === '' ? null : v.beforeTax, taxes: v.taxes === '' ? null : v.taxes, fees: v.fees === '' ? null : v.fees, total_sales: v.total === '' ? null : v.total, crew: shareTips(v.cashTips, v.cardTips, v.crew).people, cash_tips: v.cashTips === '' ? null : v.cashTips, card_tips: v.cardTips === '' ? null : v.cardTips, staff: c.profile?.display_name || '', note: v.note || ''})});
         const out = await r.json().catch(() => ({}));
         if (!r.ok || out.ok === false) throw Error(out.error || 'SAVE_FAILED');
         try { localStorage.setItem(crewKey(memory.store), JSON.stringify(shareTips(0, 0, v.crew).people.map(p => p.name).filter(Boolean))); } catch {}
