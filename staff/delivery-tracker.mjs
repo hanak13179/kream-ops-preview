@@ -72,7 +72,7 @@ const CSS = `
 .dl-msg.err{color:#a0522d}
 .dl-map{width:100%;height:190px;border:0;border-radius:12px;background:#efe9db}
 .dl-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.dl-row a{font-weight:700}
+.dl-row a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;background:#eef4ff;color:#1d3f7a;font-weight:700;text-decoration:none}
 .dl-live{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:#3e4b33;background:#e3efd9;padding:4px 10px;border-radius:999px}
 .dl-live:before{content:'';width:8px;height:8px;border-radius:50%;background:#3e8a3a}
 .dl-live.stale{color:#7a5600;background:#fff3c4}.dl-live.stale:before{background:#c99a1a}
@@ -94,7 +94,7 @@ export function storeDeliveryHtml(runs, {t, esc, now = Date.now()}) {
     const d = 0.012, bbox = has ? [r.last_lng - d, r.last_lat - d * 0.7, r.last_lng + d, r.last_lat + d * 0.7].map(n => n.toFixed(5)).join('%2C') : '';
     const map = has ? `<iframe class="dl-map" title="${esc(t('배달 위치 지도', 'Delivery location map'))}" loading="lazy" referrerpolicy="no-referrer" src="https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&amp;layer=mapnik&amp;marker=${r.last_lat.toFixed(5)}%2C${r.last_lng.toFixed(5)}"></iframe>` : '';
     return `<section class="dl-card" aria-live="polite"><div class="dl-row"><h3>🚚 ${t('배달 중', 'Out for delivery')}</h3><span class="dl-live ${stale ? 'stale' : ''}">${ago == null ? t('위치 기다리는 중', 'Waiting for location') : t(`${ago}분 전 위치`, `${ago} min ago`)}</span></div>
-      <p class="dl-msg">${esc(r.driver_name || '')} · ${t('출발', 'Left')} ${esc(new Intl.DateTimeFormat('ko-KR', {timeZone: 'America/Toronto', hour: 'numeric', minute: '2-digit'}).format(new Date(r.started_at)))} · ${roundKm(r.km)} km</p>
+      <p class="dl-msg">${esc(r.driver_name || '')} · ${t('출발', 'Left')} ${esc(new Intl.DateTimeFormat(t('ko-KR', 'en-CA'), {timeZone: 'America/Toronto', hour: 'numeric', minute: '2-digit'}).format(new Date(r.started_at)))} · ${roundKm(r.km)} km</p>
       ${map}${has ? `<div class="dl-row"><small class="dl-msg">${stale ? t('위치가 한동안 안 바뀌었어요 (기사 폰 화면이 꺼졌을 수 있어요)', 'No recent update (the driver’s screen may be off)') : t('5분마다 바뀌어요', 'Updates every 5 minutes')}</small><a href="https://www.google.com/maps?q=${r.last_lat.toFixed(5)},${r.last_lng.toFixed(5)}" target="_blank" rel="noopener">${t('구글 지도에서 보기', 'Open in Google Maps')}</a></div>` : ''}</section>`;
   }).join('');
 }
@@ -145,8 +145,10 @@ async function logToSheet(run, c) {
   } catch { return false; }
 }
 // 시트에 못 남긴 지난 배달을 다시 보내요
+let retried = false;   // 한 번 열 때 한 번만
 async function retryUnlogged(c) {
-  if (!DELIVERY_SHEET_URL || !c.user?.id) return;
+  if (!DELIVERY_SHEET_URL || !c.user?.id || retried) return;
+  retried = true;
   const {data} = await c.db.from('kream_delivery_runs').select('id,driver_name,delivery_date,started_at,ended_at,km,sheet_logged_at').eq('driver_id', c.user.id).not('ended_at', 'is', null).is('sheet_logged_at', null).limit(20);
   for (const run of data || []) await logToSheet(run, c);
 }
@@ -209,11 +211,11 @@ export async function renderDriverPanel(host, c) {
 }
 
 // ── 매장 쪽: 1분마다 진행 중인 배달 확인 ─────────────────────────────
-const storeView = {timer: null, host: null, c: null, runs: []};
+const storeView = {timer: null, host: null, c: null, runs: [], at: 0};
 async function refreshStore() {
   const {host, c} = storeView; if (!host?.isConnected || !c?.db) { clearInterval(storeView.timer); storeView.timer = null; return; }
   const {data, error} = await c.db.from('kream_delivery_runs').select('id,driver_name,started_at,ended_at,km,last_lat,last_lng,last_at').is('ended_at', null).order('started_at', {ascending: false}).limit(3);
-  if (!error) storeView.runs = data || [];
+  if (!error) { storeView.runs = data || []; storeView.at = Date.now(); }
   host.innerHTML = storeDeliveryHtml(storeView.runs, c);
 }
 /** 매장 화면: 배달 중일 때만 카드. c: {db, t, esc, preview} */
@@ -221,6 +223,6 @@ export function renderStoreDelivery(host, c) {
   ensureStyle(); storeView.host = host; storeView.c = c;
   host.innerHTML = storeDeliveryHtml(storeView.runs, c);
   if (c.preview || !c.db) return;
-  refreshStore();
+  if (Date.now() - storeView.at > 20000) refreshStore();   // 화면을 옮길 때마다 묻지 않게 (20초 안에는 있던 값으로)
   if (!storeView.timer) storeView.timer = setInterval(refreshStore, STORE_REFRESH_MS);
 }

@@ -7,6 +7,7 @@ export const SUBMIT_REMINDER_CSS = `
 body #cart .submit-reminder b,.submit-reminder b{display:inline;min-width:0;height:auto;padding:0;margin:0;border-radius:0;background:none;color:#b34a2b!important;font-size:inherit;line-height:inherit}
 .submit-reminder.saved{margin:12px 0 4px;font-size:16px;padding:12px 14px}
 @keyframes submit-reminder-ring{0%,80%,100%{transform:rotate(0)}85%{transform:rotate(14deg)}90%{transform:rotate(-12deg)}95%{transform:rotate(8deg)}}
+body.has-submit-reminder.signed-in main{padding-bottom:210px}   /* 리마인더만큼 바가 높아져도 마지막 품목이 가려지지 않게 */
 @media (prefers-reduced-motion:reduce){.submit-reminder .bell{animation:none}}
 `;
 export function ensureSubmitReminderStyle(doc = globalThis.document) {
