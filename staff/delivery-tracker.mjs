@@ -6,8 +6,7 @@
 //  * 웹앱이라 아이폰에서는 화면이 꺼지거나 다른 앱으로 가면 GPS가 멈춰요 → 화면을 켜두게 안내하고, 켜두기(Wake Lock)를 요청해요.
 
 // 구글 시트 '딜리버리 데이터'의 Apps Script 웹앱 주소 (integrations/delivery-sheet/README.md 대로 배포한 뒤 붙여 넣기)
-export const DELIVERY_SHEET_URL = '';
-const SHEET_KEY = 'kream-delivery-log';
+export const DELIVERY_SHEET_URL = 'https://script.google.com/macros/s/AKfycbyFHHZL_2hX10-EELnlRMmZCVCOWVY16e5V1H1pqp0knQEYVHcx4p0o5_OQ4xcvyeU5/exec';
 export const SEND_EVERY_MS = 5 * 60 * 1000;
 const STORE_REFRESH_MS = 60 * 1000;
 const SAVED = 'kream-delivery-run-v1';
@@ -137,7 +136,10 @@ function stopWatching(all = true) {
 async function logToSheet(run, c) {
   if (!DELIVERY_SHEET_URL) return false;
   try {
-    const r = await fetch(DELIVERY_SHEET_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({key: SHEET_KEY, action: 'logDelivery', row: sheetRow(run)})});
+    const {data: sessionData,error: sessionError}=await c.db.auth.getSession();
+    const accessToken=sessionData?.session?.access_token;
+    if(sessionError||!accessToken)return false;
+    const r = await fetch(DELIVERY_SHEET_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({action: 'logDelivery', run_id:run.id, access_token:accessToken})});
     const out = await r.json().catch(() => ({}));
     if (!r.ok || out.ok !== true) return false;
     const {error} = await c.db.rpc('kream_mark_delivery_logged', {run_id: run.id});

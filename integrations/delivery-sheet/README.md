@@ -1,22 +1,16 @@
-# 딜리버리 데이터 시트 연결
+# 배달 기록 시트 연결
 
-'배달 끝'을 누르면 구글 시트 **딜리버리 데이터 › Delivery Log** 탭에 한 줄이 추가돼요:
-날짜 · 기사 · 출발 · 도착 · 걸린 시간(분) · km · 기록 ID. **월별 합계 Monthly** 탭은 자동으로 월·기사별 합계를 보여줘요.
+대상은 딜리버리 데이터의 `Delivery Log` 탭입니다. `월별 합계 Monthly`의 기존 수식은 유지합니다.
 
-## 처음 한 번만
+## 승인과 배포
 
-1. 시트 열기 → **확장 프로그램 › Apps Script**
-2. `Code.gs` 내용을 전부 지우고 이 폴더의 `Code.gs`를 붙여 넣고 저장
-3. 왼쪽 ⚙️ **프로젝트 설정 › 스크립트 속성**에 `DELIVERY_KEY` = `kream-delivery-log` 추가
-4. 오른쪽 위 **배포 › 새 배포 › 유형: 웹 앱**
-   - 실행 사용자: **나**
-   - 액세스 권한: **모든 사용자**
-5. 나온 웹 앱 URL(`https://script.google.com/macros/s/…/exec`)을 `staff/delivery-tracker.mjs`의
-   `DELIVERY_SHEET_URL = ''` 따옴표 안에 붙여 넣기
+1. 연결된 시트에서 확장 프로그램 → Apps Script로 엽니다.
+2. Code.gs를 저장한 뒤 Google에서 요청하는 시트 쓰기·외부 요청 권한을 계정 소유자가 검토하고 승인합니다.
+3. testDeliveryConnection을 실행합니다. 테스트 행 읽기, 중복 방지, 비인증 요청 거절을 확인하고 테스트가 만든 행만 제거합니다.
+4. 웹앱을 소유자 권한으로 배포하고, 웹앱 URL을 staff/delivery-tracker.mjs의 DELIVERY_SHEET_URL에 설정합니다.
 
-URL을 넣기 전에도 배달 기록(km·시간)은 앱 데이터베이스에 저장돼요.
-URL을 넣으면 기사가 다음에 배달 화면을 열 때 지난 배달도 시트로 보내요 (같은 배달은 두 번 안 적어요).
+## 데이터와 인증
 
-## 데이터베이스
+앱은 배달 ID와 현재 직원의 만료되는 로그인 토큰을 HTTPS로 전송합니다. 토큰은 시트나 스크립트 속성에 저장하지 않습니다. 서버는 Supabase에서 계정을 확인하고 해당 직원이 완료한 기록을 RLS 권한으로 읽습니다. 요청 본문의 임의 기사명·거리값은 쓰지 않습니다. 공개 API 키만 사용하며 관리자 비밀 키는 필요하지 않습니다.
 
-Supabase SQL Editor에서 `supabase/changes/delivery-runs.sql` 실행 (테스트: `supabase/tests/delivery-security.sql`).
+완료된 배달의 날짜·기사·출발·도착·분·km·기록 ID만 저장합니다. GPS 위치나 경로는 시트로 전달하지 않습니다. ID가 같으면 한 번만 기록합니다. 실패한 기록은 다음에 해당 기사가 출고 화면을 열면 재시도합니다.
