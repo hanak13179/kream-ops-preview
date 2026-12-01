@@ -297,19 +297,27 @@ function pullServerUpdates(){
 
 // ── 직원 가능 시간 탭: 앱에서 직원이 적은 가능 시간을 1분마다 'Availability' 탭에 보여줘요 (읽기 전용, 바뀌었을 때만 다시 써요) ──
 const AVAIL_TAB='가능 시간 Availability';
-function availCell(a){return !a?'– 아직 안 적음':a.kind==='none'?'✗ 안 돼요':a.kind==='range'?`${hm(a.start_min)}–${hm(a.end_min)}`:'✓ 언제든';}
+const AVAIL_COLORS={none:'#f8d7da',range:'#fff3cd',all:'#d9ead3',unset:'#f3f1ec'};
+function availCell(a){return !a?'–':a.kind==='none'?'✗ 안 돼요':a.kind==='range'?`${hm(a.start_min)}–${hm(a.end_min)}`:'✓ 언제든';}
+// 한눈에 보기: 매장마다 한 덩어리, 요일 칸은 색으로 (초록 언제든 · 노랑 시간 지정 · 빨강 안 돼요 · 회색 안 적음)
 function availabilityTable(rows,stamp){
- const head=['이름 Name','매장 Store','월 Mon','화 Tue','수 Wed','목 Thu','금 Fri','토 Sat','일 Sun','원하는 시간 Wants/wk','주 최대 Max/wk','메모 Note','마지막 저장 Saved'];
- const out=[[`직원 가능 시간 · 앱에서 직원이 적은 그대로예요 (여기서 고쳐도 앱에는 안 바뀌어요) · 업데이트 ${stamp}`],head],styles=[{row:0,bold:true,size:12},{row:1,bold:true,bg:'#efe9da'}];
+ const head=['이름','월','화','수','목','금','토','일','원하는 시간','주 최대','메모'];
+ const out=[[`👥 직원 가능 시간 · 업데이트 ${stamp}`],['🟩 언제든   🟨 시간 지정   🟥 안 돼요   ⬜ 아직 안 적음 · 앱에서 직원이 적은 그대로예요 (여기서 고쳐도 앱은 안 바뀌어요)']];
+ const styles=[{row:0,bold:true,size:14},{row:1,color:'#6b665c'}],cells=[];
  STORES.forEach(st=>{
   const list=rows.filter(r=>r.stores.indexOf(st)>=0);if(!list.length)return;
-  styles.push({row:out.length,bold:true,bg:STORE[st].bg});out.push([STORE[st].label]);
-  list.forEach(r=>{const p=r.prefs||{},set=r.days.some(Boolean)||r.prefs;
-   out.push([r.name,r.stores.map(s=>STORE[s].label).join(', ')].concat(r.days.map(availCell),[p.want_max?'💪 최대한 많이':(p.desired_hours==null?'':p.desired_hours),p.max_hours==null?'':p.max_hours,p.note||'',p.updated_at?Utilities.formatDate(new Date(p.updated_at),TZ,'yyyy-MM-dd HH:mm'):(set?'':'아직 안 적음')]));
+  const missing=list.filter(r=>!r.days.some(Boolean)&&!r.prefs);
+  out.push(['']);
+  styles.push({row:out.length,bold:true,size:12,bg:STORE[st].bg});out.push([`${STORE[st].label} · ${list.length}명${missing.length?` · 아직 안 적음 ${missing.length}명`:' · 모두 적었어요 👍'}`]);
+  styles.push({row:out.length,bold:true,bg:'#efe9da',align:'center'});out.push(head);
+  list.slice().sort((x,y)=>(!x.days.some(Boolean)&&!x.prefs)-(!y.days.some(Boolean)&&!y.prefs)||String(x.name).localeCompare(String(y.name))).forEach(r=>{
+   const p=r.prefs||{},set=r.days.some(Boolean)||!!r.prefs;
+   out.push([r.name+(r.stores.length>1?` (${r.stores.map(s=>STORE[s].label.split(' ')[0]).join('·')})`:'')].concat(r.days.map(availCell),[p.want_max?'💪 최대한 많이':(p.desired_hours==null?'–':p.desired_hours+'시간'),p.max_hours==null?'40 (기본)':p.max_hours+'시간',p.note||'']));
+   r.days.forEach((d,i)=>cells.push({row:out.length-1,col:1+i,bg:AVAIL_COLORS[d?d.kind:'unset']}));
    if(!set)styles.push({row:out.length-1,color:'#9a9488',italic:true});
   });
  });
- return {out,styles};
+ return {out,styles,cells};
 }
 function pullAvailabilityTab(){
  const props=PropertiesService.getScriptProperties();
@@ -317,13 +325,19 @@ function pullAvailabilityTab(){
  const res=JSON.parse(response.getContentText()||'{}');if(response.getResponseCode()!==200||!res.ok)throw new Error('Server availability read failed');
  if(props.getProperty('AVAIL_FINGERPRINT')===res.fingerprint&&scheduleSpreadsheet().getSheetByName(AVAIL_TAB))return;
  const sh=sheetNamed(AVAIL_TAB),t=availabilityTable(res.rows||[],Utilities.formatDate(new Date(),TZ,'yyyy-MM-dd HH:mm'));
- const width=Math.max(...t.out.map(r=>r.length)),grid=t.out.map(r=>r.concat(Array(width-r.length).fill('')));
+ const width=11,grid=t.out.map(r=>r.concat(Array(Math.max(0,width-r.length)).fill('')).slice(0,width));
  if(grid.length>sh.getMaxRows())sh.insertRowsAfter(sh.getMaxRows(),grid.length-sh.getMaxRows());
  if(width>sh.getMaxColumns())sh.insertColumnsAfter(sh.getMaxColumns(),width-sh.getMaxColumns());
- sh.getRange(1,1,grid.length,width).setValues(grid).setBackground(null).setFontWeight('normal').setFontStyle('normal').setFontColor('#2b2a26').setFontSize(10).setWrap(true).setVerticalAlignment('top');
- if(sh.getLastRow()>grid.length)sh.getRange(grid.length+1,1,sh.getLastRow()-grid.length,sh.getMaxColumns()).clearContent().setBackground(null);
- t.styles.forEach(s=>{const r=sh.getRange(1+s.row,1,1,width);if(s.bg)r.setBackground(s.bg);if(s.bold)r.setFontWeight('bold');if(s.color)r.setFontColor(s.color);if(s.size)r.setFontSize(s.size);if(s.italic)r.setFontStyle('italic');});
- sh.setFrozenRows(2);sh.setFrozenColumns(1);
+ sh.getRange(1,1,sh.getMaxRows(),sh.getMaxColumns()).breakApart().clearContent().setBackground(null).setBorder(false,false,false,false,false,false);
+ const all=sh.getRange(1,1,grid.length,width);
+ all.setValues(grid).setFontWeight('normal').setFontStyle('normal').setFontColor('#2b2a26').setFontSize(11).setWrap(true).setVerticalAlignment('middle').setHorizontalAlignment('center');
+ sh.getRange(1,1,grid.length,1).setHorizontalAlignment('left');sh.getRange(1,11,grid.length,1).setHorizontalAlignment('left');
+ t.styles.forEach(s=>{const r=sh.getRange(1+s.row,1,1,width);if(s.bg)r.setBackground(s.bg);if(s.bold)r.setFontWeight('bold');if(s.color)r.setFontColor(s.color);if(s.size)r.setFontSize(s.size);if(s.italic)r.setFontStyle('italic');if(s.align)r.setHorizontalAlignment(s.align);});
+ t.cells.forEach(c=>sh.getRange(1+c.row,1+c.col).setBackground(c.bg));
+ [0,1].forEach(i=>sh.getRange(1+i,1,1,width).merge().setHorizontalAlignment('left'));
+ t.out.forEach((r,i)=>{if(r.length===1&&r[0]&&i>1){sh.getRange(1+i,1,1,width).merge().setHorizontalAlignment('left');}else if(r.length===width)sh.getRange(1+i,1,1,width).setBorder(true,true,true,true,true,false,'#ddd5c4',SpreadsheetApp.BorderStyle.SOLID);});
+ sh.setColumnWidth(1,150);for(let c=2;c<=8;c++)sh.setColumnWidth(c,92);sh.setColumnWidth(9,110);sh.setColumnWidth(10,90);sh.setColumnWidth(11,180);
+ sh.setRowHeights(1,grid.length,30);sh.setFrozenRows(2);sh.setFrozenColumns(1);sh.setHiddenGridlines(true);
  props.setProperty('AVAIL_FINGERPRINT',res.fingerprint);
  console.log('Availability tab updated: '+(res.rows||[]).length+' people');
 }
