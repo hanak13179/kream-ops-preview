@@ -174,7 +174,7 @@ function load(store, date) {
     if (saved) return {...blank(), ...saved, crew: saved.crew || []};
     // 처음 여는 날: 어제 이 기기에서 센 '내일 오픈시재'를 오늘 오픈시재로
     const prev = JSON.parse(localStorage.getItem(key(store, prevDay(date))) || 'null');
-    return {...blank(), ...(prev ? {open: cashPlan({...blank(), ...prev}).nextOpen} : {}), crew: lastCrew(store)};   // 지난번 근무자 이름을 미리 채워요 (시간은 비움)
+    return {...blank(), ...(prev ? {open: cashPlan({...blank(), ...prev}).nextOpen, openFrom: prevDay(date)} : {}), crew: lastCrew(store)};   // 지난번 근무자 이름을 미리 채워요 (시간은 비움)
   } catch { return blank(); }
 }
 // 시트 박스 → 앱 화면 값 (시트가 기준: 누가 시트에서 고치면 앱에도 그대로 보여요)
@@ -182,13 +182,20 @@ export function fromSheetBox(box, base) {
   const v = {...base, counts: {}};
   DENOMS.forEach(([d], i) => { const n = Number(box.counts?.[i]) || 0; if (n) v.counts[String(d)] = n; });
   const opt = x => (x === '' || x == null ? '' : money(x));
-  if (box.open !== '' && box.open != null) v.open = money(box.open);
+  if (box.open !== '' && box.open != null) { v.open = money(box.open); v.openFrom = 'sheet'; }   // 시트에 적힌 오픈시재가 있으면 그게 기준
   v.cashSales = opt(box.pos); v.afterTax = opt(box.after); v.beforeTax = opt(box.before);
   v.cashTips = opt(box.cashTips); v.cardTips = opt(box.cardTips);
   v.crew = (box.crew || []).map(p => ({name: String(p.name || ''), hours: p.hours === '' || p.hours == null ? '' : Number(p.hours)}));
   v.total = salesTotal(v.afterTax, v.beforeTax);
   return v;
 }
+// 전날 마감 박스 → 그날 남긴 돈(= 오늘 오픈시재). 아침에 따로 세지 않으니 이 금액을 오픈시재로 써요.
+// 지폐·동전을 하나도 안 센 박스(4호점 등)는 마감 금액이 없어서 null
+export function closingFloat(box) {
+  const v = fromSheetBox(box || {}, blank());
+  return Object.keys(v.counts).length ? cashPlan(v).nextOpen : null;
+}
+export const OPEN_LOOKBACK_DAYS = 7;   // 쉬는 날이 있어도 가장 최근 마감을 찾아요
 // 근무자 칸이 비었거나 이름만 있으면 📅 스케줄(출퇴근 기록, 없으면 게시된 스케줄)로 채워요
 export function crewFromSchedule(crew, schedule) {
   if (!schedule?.length) return null;
@@ -212,8 +219,15 @@ export function renderCashCount(host, c) {
     try {
       const got = await post({action: 'recordCash', op: 'getCash', store_id: store, count_date: date});
       if (tok !== syncTok || touched) return;   // 그 사이 다른 날짜로 바꿨거나 이미 입력을 시작했어요
+      const todayOpen = got.box && got.box.open !== '' && got.box.open != null;
       if (got.box) { v = fromSheetBox(got.box, v); synced = t('📋 시트에 저장된 값을 불러왔어요 (시트에서 고친 것도 보여요)', '📋 Loaded what is saved in the sheet (sheet edits show here too)'); }
-      else {
+      // 오늘 오픈시재가 시트에 아직 없으면: 시트의 가장 최근 마감에서 남긴 돈을 오픈시재로 보여줘요 (아침에 따로 안 세요)
+      if (!todayOpen && v.openFrom !== 'edited' && !SIMPLE_CASH_STORES.includes(store)) {   // 직접 고친 값은 그대로 둬요
+        const prev = await lastClose(store, date, () => tok !== syncTok || touched);
+        if (tok !== syncTok || touched) return;
+        if (prev) { v.open = prev.amount; v.openFrom = prev.date; keep(store, date, v); }
+      }
+      if (!got.box) {
         const app = await crewFromApp(store, date);
         const crew = crewFromSchedule(v.crew, app);
         if (tok !== syncTok || touched) return;
@@ -221,6 +235,18 @@ export function renderCashCount(host, c) {
       }
       draw();
     } catch { /* 인터넷이 안 되면 이 기기 값으로 계속 써요 */ }
+  }
+  // 어제부터 거꾸로 최대 OPEN_LOOKBACK_DAYS일: 지폐·동전을 센 가장 최근 마감 → {date, amount}
+  async function lastClose(store, date, stale) {
+    try {
+      for (let i = 1; i <= OPEN_LOOKBACK_DAYS; i++) {
+        if (stale()) return null;
+        const d = shiftDate(date, -i), got = await post({action: 'recordCash', op: 'getCash', store_id: store, count_date: d});
+        const amount = got.box ? closingFloat(got.box) : null;
+        if (amount != null) return {date: d, amount};
+      }
+    } catch { /* 못 불러오면 지금 보이는 오픈시재 그대로 */ }
+    return null;
   }
   // 📅 스케줄 페이지의 출퇴근 기록(없으면 게시된 스케줄)으로 오늘 근무자·시간
   async function crewFromApp(store, date, anyMode = false) {
@@ -285,6 +311,14 @@ export function renderCashCount(host, c) {
     split.busy = false; draw();
   }
 
+  // 오픈시재가 어디서 왔는지: 전날 마감에서 자동으로 채웠으면 그 날짜를 보여줘요
+  function openHint() {
+    if (v.openFrom === 'sheet') return t('📋 시트에 저장된 오픈시재', '📋 Opening float saved in the sheet');
+    if (v.openFrom === 'edited') return t('✏️ 직접 고친 값', '✏️ Entered by hand');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.openFrom || '')) return t(`전날 마감 기록이 없어 기본값 ${fmt(DEFAULT_FLOAT)} · 다르면 세서 고쳐 주세요`, `No previous close found, using ${fmt(DEFAULT_FLOAT)} · count and fix it if different`);
+    const d = esc(v.openFrom.slice(5).replace('-', '/'));
+    return `🌙 ${t(`${d} 마감 때 남긴 돈 (자동) · 아침에 안 세도 돼요`, `Left in the till at the ${d} close (auto) · no morning count needed`)}`;
+  }
   function draw() {
     const simple = SIMPLE_CASH_STORES.includes(memory.store);
     host.innerHTML = `<div class="cc">
@@ -299,7 +333,7 @@ export function renderCashCount(host, c) {
       </div>
       <div class="cc-card"><div class="cc-sum">
         <span>${t('합계 (TTL)', 'Total (TTL)')}</span><span class="big" id="ccTotal"></span>
-        ${num('ccOpen', t('오픈시재', 'Opening float'), v.open)}
+        ${num('ccOpen', t('오픈시재', 'Opening float'), v.open, `<span id="ccOpenHint">${openHint()}</span>`)}
         <span>${t('남는 현금 (합계 − 오픈시재)', 'Extra (total − float)')}</span><span class="big cc-sales" id="ccExtra"></span>
         <hr>
         ${num('ccCashSales', t('현금 매출 (POS)', 'Cash sales (POS)'), v.cashSales, t('Clover 리포트의 현금 매출', 'Cash sales on the Clover report'))}
@@ -375,7 +409,11 @@ export function renderCashCount(host, c) {
     const el = e.target; touched = true;
     if (el.dataset.d) return setCount(el.dataset.d, el.value);
     if (el.dataset.crew != null) { const p = v.crew[Number(el.dataset.crew)]; if (p) { p[el.dataset.k] = el.dataset.k === 'hours' ? (el.value === '' ? '' : Number(el.value)) : el.value; refresh(); } return; }
-    if (FIELDS[el.id]) { v[FIELDS[el.id]] = el.value === '' ? '' : money(el.value); refresh(); return; }
+    if (FIELDS[el.id]) {
+      v[FIELDS[el.id]] = el.value === '' ? '' : money(el.value);
+      if (el.id === 'ccOpen') { v.openFrom = 'edited'; const h = host.querySelector('#ccOpenHint'); if (h) h.textContent = openHint(); }
+      refresh(); return;
+    }
     if (el.id === 'ccNote') { v.note = el.value; keep(memory.store, memory.date, v); }
   };
   host.onchange = e => {
@@ -399,7 +437,7 @@ export function renderCashCount(host, c) {
       return say(t(`📅 스케줄에서 근무자 ${crew.length}명을 불러왔어요`, `📅 Filled ${crew.length} people from the schedule`));
     }
     if (b.dataset.cc === 'splitSave') return runSplit(true);
-    if (b.dataset.cc === 'clear') { if (!confirm(t('센 숫자와 입력한 매출을 모두 지울까요?', 'Clear everything?'))) return; v = blank(); keep(memory.store, memory.date, v); return draw(); }
+    if (b.dataset.cc === 'clear') { if (!confirm(t('센 숫자와 입력한 매출을 모두 지울까요?', 'Clear everything?'))) return; v = {...blank(), open: v.open, openFrom: v.openFrom}; keep(memory.store, memory.date, v); return draw(); }   // 다시 세도 오픈시재는 그대로
     if (b.dataset.cc === 'save') {
       if (c.preview || saving) return;
       const s = cashPlan(v);
