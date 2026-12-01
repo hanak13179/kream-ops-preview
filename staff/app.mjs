@@ -35,7 +35,7 @@ import {renderCatalogTools,openProduct,signedPhotos,canManageProducts} from './c
 import {renderDailyLog} from './daily-log.mjs?v=20261102-whole-quantity';
 import {recommendation} from './replenishment.mjs?v=20261102-drag';
 import {createStepState,renderOrderSteps} from './order-steps.mjs?v=20261126-memo-products';
-import {renderDriverPanel,renderStoreDelivery,clearDeliveryState} from './delivery-tracker.mjs?v=20261201-session';
+import {renderDriverPanel,renderStoreDelivery,clearDeliveryState} from './delivery-tracker.mjs?v=20261201-session2';
 import {needsSubmitReminder,submitReminderHtml,ensureSubmitReminderStyle} from './submit-reminder.mjs?v=20261130-submit-reminder';
 import {isStoreClosingPage,isEvening,eveningItems,eveningHtml,cashSaved,CASH_STORES as EVENING_CASH_STORES,EVENING_CSS} from './evening-warning.mjs?v=20261126-store-reminders';
 import {createMinimumState,renderMinimumEditor} from './minimum-editor.mjs?v=20261123-minsave3';

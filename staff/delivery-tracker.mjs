@@ -174,8 +174,10 @@ async function start() {
   if (!confirm(c.t('배달을 시작할까요? 배달이 끝날 때까지 매장에서 위치가 보여요.', 'Start delivery? Stores will see your location until you end it.'))) return;
   tracker.busy = true; draw();
   const {data: id, error} = await c.db.rpc('kream_start_delivery', {request_id: crypto.randomUUID()});
+  if (tracker.c !== c || !c.user?.id) return;
   if (error) { tracker.busy = false; tracker.msg = c.t('시작하지 못했어요. 다시 눌러 주세요.', 'Could not start. Try again.'); tracker.err = true; return draw(); }
   const {data: run} = await c.db.from('kream_delivery_runs').select('*').eq('id', id).maybeSingle();
+  if (tracker.c !== c) return;
   begin(run || {id, started_at: new Date().toISOString(), km: 0}); tracker.busy = false; draw();
 }
 function begin(run) {
@@ -190,6 +192,7 @@ async function end() {
   tracker.busy = true; draw();
   if (tracker.lastFix) await send();
   const {data, error} = await c.db.rpc('kream_end_delivery', {run_id: run.id, total_km: roundKm(tracker.odo.km)});
+  if (tracker.c !== c || tracker.run !== run) return;
   if (error) { tracker.busy = false; tracker.msg = c.t('끝내지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.', 'Could not end. Check the connection and try again.'); tracker.err = true; return draw(); }
   stopWatching(); tracker.run = null; tracker.odo = null; tracker.lastFix = null; persist();
   const logged = await logToSheet(data, c);
