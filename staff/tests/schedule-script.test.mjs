@@ -63,10 +63,10 @@ test('가능 시간 탭: 매장별 덩어리, 색 칸, 안 적은 사람은 아�
   {user_id:'a',name:'민지연',stores:['finch'],days:[{kind:'none'},{kind:'range',start_min:600,end_min:960},null,null,null,null,{kind:'all'}],prefs:{desired_hours:20,max_hours:null,want_max:false,note:'school'}}];
  const t=c.availabilityTable(rows,'2026-12-01 16:40'),flat=JSON.parse(JSON.stringify(t.out));
  const fin=flat.findIndex(r=>String(r[0]).startsWith('4호점'));
- assert.match(flat[fin][0],/2명 · 아직 안 적음 1명/);
+ assert.match(flat[fin][0],/2명 · 안 적음 1/);
  assert.equal(flat[fin+2][0],'민지연');                 // 적은 사람 먼저
- assert.deepEqual(flat[fin+2].slice(1,11),['✗ 안 돼요','10:00–16:00','–','–','–','–','✓ 언제든','20시간','40 (기본)','school']);
- assert.equal(flat[fin+3][0],'정우 (1호점·4호점)');      // 안 적은 사람은 아래
+ assert.deepEqual(flat[fin+2].slice(1,10),['✗','10-16','','','','','✓','20/40h','school']);
+ assert.equal(flat[fin+3][0],'정우 ⇄');      // 안 적은 사람은 아래
  assert.equal(t.cells.find(x=>x.row===fin+2&&x.col===1).bg,'#f8d7da');
  assert.ok(t.styles.some(s=>s.row===fin+3&&s.italic));
 });
