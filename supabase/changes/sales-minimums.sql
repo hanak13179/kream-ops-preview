@@ -7,7 +7,7 @@ returns table(product_id text, base numeric, daily_avg numeric, same_day_avg num
 language plpgsql stable security definer set search_path='' as $$
 declare started date; first_day date; last_day date; covered integer; same_count integer;
 begin
- if auth.uid() is null or not coalesce(kream_private.can_order_store(target_store),false) then raise exception 'Sales minimums denied' using errcode='42501'; end if;
+ if auth.uid() is null or not (coalesce(kream_private.can_order_store(target_store),false) or (target_store in ('downtown','richmond-hill','finch') and coalesce(kream_private.can_factory_checklist(true),false))) then raise exception 'Sales minimums denied' using errcode='42501'; end if;
  if target_store='midland' or target_date is null then return; end if;
  select (c.inventory_started_at at time zone 'America/Toronto')::date into started from public.kream_clover_connections c where c.store_id=target_store;
  if started is null then return; end if;

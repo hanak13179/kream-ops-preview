@@ -46,10 +46,10 @@ import {sortCatalog,sortProductRows,ordered,groupKey} from './order-layout.mjs?v
 import {renderClover} from './clover.mjs?v=20261106-all-cheesecake-trays';
 import {renderOverview} from './overview.mjs?v=20261119-garnish-sequence';
 import {stockDisplay,stockDisplayFactor,stockInput} from './stock-units.mjs?v=20261122-cookie-pieces';
-import {stockFields,bindStock,hasStockEdits,stockNumbers} from './store-stock.mjs?v=20261122-cookie-pieces2';
+import {stockFields,bindStock,hasStockEdits,stockNumbers} from './store-stock.mjs?v=20261201-pr12-reviewed';
 import {renderDispatch} from './dispatch.mjs?v=20261130-sourdough-ambient';
 import {renderProduction} from './production.mjs?v=20261119-memo-items';
-import {renderCashCount} from './cash-count.mjs?v=20261130-tax-fees';
+import {renderCashCount} from './cash-count.mjs?v=20261201-pr12-reviewed';
 import {renderTeam} from './team.mjs?v=20261201-pref';
 import {renderHR,canUseHR} from './hr.mjs?v=20261201-pr12-reviewed';
 import {renderWaste,todayToronto} from './waste.mjs?v=20261102-whole-quantity';
