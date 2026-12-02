@@ -5,7 +5,7 @@
 import {TEAM_STORES, STORE_COLORS, today, addDays, fmtDate, fmtRange, fmtTime, localParts} from './team-logic.mjs?v=20261201-pref';
 import {teamBackend} from './team-data.mjs?v=20261201-pref';
 import {readAllRows} from './read-rows.mjs';
-import {carriedSet, ORDER_DUE_MIN, CASH_DUE_MIN, orderStatus, missedOrders, soldOut, longSoldOut, staleCounts, factoryOut, lowMaterials, notReceived, attendance, openPunches, scheduleProblems, headline, ORDER_STORES, LONG_OUT_DAYS, STALE_COUNT_DAYS, MISSED_ORDER_DAYS, PEOPLE_DAYS} from './hr-logic.mjs?v=20261125-pr789';
+import {cakeBoard, carriedSet, ORDER_DUE_MIN, CASH_DUE_MIN, orderStatus, missedOrders, soldOut, longSoldOut, staleCounts, factoryOut, lowMaterials, notReceived, attendance, openPunches, scheduleProblems, headline, ORDER_STORES, LONG_OUT_DAYS, STALE_COUNT_DAYS, MISSED_ORDER_DAYS, PEOPLE_DAYS} from './hr-logic.mjs?v=20261201-cakes';
 import {renderAccounts} from './accounts.mjs?v=20261124-account-folders';
 import {pushState, enablePush, disablePush, PUSH_TOPICS} from './push.mjs?v=20261125-live-push';
 
@@ -76,6 +76,9 @@ export async function renderHR(host, c) {
       Promise.all(teamStores.map(st => (c.cashSaved ? c.cashSaved(st, d) : Promise.resolve(null)).then(done => ({store_id: st, done})).catch(() => ({store_id: st, done: null})))),
       teamStores.length ? teamBackend(c, teamStores).then(api => api.load({from: addDays(d, -PEOPLE_DAYS), to: addDays(d, 14)}).then(x => ({...x, mode: api.mode}))).catch(() => null) : null
     ]);
+    // 케이크 판매량: 매장마다 최근 14일 (Clover 연결 품목만, 서버 계산)
+    const salesBy = {}; let salesReady = true;
+    await Promise.all(orderStores.filter(st => st !== 'midland').map(async st => { try { const r = await db.rpc('kream_sales_minimums', {target_store: st, target_date: addDays(d, 1)}); if (r.error) { salesReady = false; salesBy[st] = []; } else salesBy[st] = r.data || []; } catch { salesReady = false; salesBy[st] = []; } }));
     // 앱이 들고 있는 발주는 지금 매장 것만이라서, 여기서 모든 매장 것을 따로 불러요
     const catalog = c.catalogAll || [], orders = ordersAll.length ? ordersAll : (c.orders || []), receipts = [...receiptsAll, ...(c.receipts || [])];
     const people = team?.people || [], carried = carriedSet({stock, rules, orders});
@@ -93,6 +96,7 @@ export async function renderHR(host, c) {
       attendance: attendance({shifts: tm.shifts, timecards: tm.timecards, people, today: d}),
       open: openPunches({timecards: tm.timecards, people}),
       schedule: scheduleProblems({stores: teamStores, shifts: tm.shifts, timeOff: tm.timeOff, swaps: tm.swaps, fixes: tm.fixes, availability: tm.availability, prefs: tm.prefs, people, today: d}),
+      cakes: cakeBoard({catalog, stock, sales: salesBy, stores: orderStores.filter(st => st !== 'midland')}), salesReady,
       pendingAccounts, teamMode: team?.mode || 'none', teamWhy: team?.why || '', people
     };
     data.nowMin = localParts(new Date()).min;
@@ -130,6 +134,11 @@ export async function renderHR(host, c) {
       return storeBox(st, l.length ? `${no.length ? `<div class="hr-names"><span class="hr-tag red">${t('품절 · 주문 안 됨', 'Out · not ordered')} ${no.length}</span> ${no.map(x => esc(x.name)).join(' · ')}</div>` : ''}${yes.length ? `<div class="hr-names" style="opacity:.7;margin-top:4px"><span class="hr-tag">${t('품절 · 오늘/내일 들어옴', 'Out · arriving')} ${yes.length}</span> ${yes.map(x => esc(x.name)).join(' · ')}</div>` : ''}` : `<span class="hr-muted">${t('품절 없음', 'Nothing sold out')}</span>`); }).join('')
       + (D.longOut.length ? `<h4 style="margin:12px 0 4px">🕒 ${t(`오래 품절 (재고 0인데 ${LONG_OUT_DAYS}일 동안 안 들어옴)`, `Long sold out (0 stock, nothing arrived in ${LONG_OUT_DAYS} days)`)}</h4>${orderStores.filter(st => D.longOut.some(x => x.store_id === st)).map(st => storeBox(st, `<div class="hr-names">${D.longOut.filter(x => x.store_id === st).map(x => esc(x.name)).join(' · ')}</div>`)).join('')}<p class="hr-muted">${t('최소수량이 0이거나 발주를 안 넣고 있는지 확인해 주세요.', 'Check if the minimum is 0 or nobody is ordering it.')}</p>` : '')
       + (Object.values(D.stale).some(l => l.length) ? `<h4 style="margin:12px 0 4px">📝 ${t(`재고를 ${STALE_COUNT_DAYS}일 넘게 안 셌어요`, `Not counted for ${STALE_COUNT_DAYS}+ days`)}</h4>${orderStores.filter(st => D.stale[st]?.length).map(st => `<div class="hr-row"><span>${esc(sn(st))}</span><span class="hr-tag amber">${D.stale[st].length}${t('개 품목', ' items')}</span></div>`).join('')}` : '');
+    const cakeStores = Object.keys(D.cakes || {});
+    const cakeLow = cakeStores.reduce((a, st) => a + D.cakes[st].filter(r => r.days != null && r.days < 1).length, 0);
+    const cakeBody = `<p class="hr-muted">${t('현재 재고와 최근 2주 하루 평균 판매량이에요. 남은 일수 = 재고 ÷ 하루 평균 (1일 미만은 빨강). 판매량은 Clover에 연결된 품목만 나와요.', 'Current stock and average daily sales over the last 2 weeks. Days left = stock ÷ daily average (under 1 day in red). Sales only for items linked in Clover.')}</p>`
+      + (D.salesReady ? '' : `<p class="hr-msg" style="background:#fff7d6">${t('판매량 계산이 아직 서버에 없어요 (sales-minimums.sql 적용 후 보여요). 재고만 보여줘요.', 'Sales averages are not on the server yet (after sales-minimums.sql). Showing stock only.')}</p>`)
+      + cakeStores.map(st => storeBox(st, D.cakes[st].length ? `<div class="hr-scroll" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:14px"><thead><tr style="text-align:left;color:#6b665c"><th style="padding:4px 6px">${t('케이크', 'Cake')}</th><th style="padding:4px 6px;text-align:right">${t('재고', 'Stock')}</th><th style="padding:4px 6px;text-align:right">${t('하루 평균', 'Avg/day')}</th><th style="padding:4px 6px;text-align:right">${t('남은 일수', 'Days left')}</th></tr></thead><tbody>${D.cakes[st].map(r => `<tr style="border-top:1px solid #0001"><td style="padding:5px 6px">${esc(r.name)}</td><td style="padding:5px 6px;text-align:right"><b>${r.onHand == null ? '–' : Math.round(r.onHand * 10) / 10}</b></td><td style="padding:5px 6px;text-align:right">${r.avg == null ? '<span class="hr-muted">–</span>' : Math.round(r.avg * 10) / 10}</td><td style="padding:5px 6px;text-align:right">${r.days == null ? '<span class="hr-muted">–</span>' : `<span class="hr-tag ${r.days < 1 ? 'red' : r.days < 2 ? 'amber' : ''}">${r.days}${t('일', 'd')}</span>`}</td></tr>`).join('')}</tbody></table></div>` : `<p class="hr-muted">${t('케이크 재고 기록이 없어요', 'No cake stock yet')}</p>`)).join('');
     const missedBody = D.missed.length ? orderStores.filter(st => D.missed.some(m => m.store_id === st)).map(st => storeBox(st, D.missed.filter(m => m.store_id === st).map(m => `<span class="hr-tag red">${esc(fmtDate(m.date, lang))}</span>`).join(''))).join('') + `<p class="hr-muted">${t('그날 도착한 발주가 없었던 날이에요 (쉬는 날이면 괜찮아요).', 'Days with no order arriving (fine if the store was closed).')}</p>` : `<p class="hr-muted">${t(`최근 ${MISSED_ORDER_DAYS}일 발주 누락 없어요 👍`, `No missed orders in ${MISSED_ORDER_DAYS} days 👍`)}</p>`;
     const recBody = D.notRec.length ? D.notRec.map(o => `<div class="hr-row"><span>${esc(sn(o.store_id))}</span><span class="hr-tag amber">${esc(fmtDate(o.date, lang))} ${t('도착분', 'delivery')}</span></div>`).join('') + `<p class="hr-muted">${t('공장이 보냈는데 매장에서 입고확인을 안 했어요.', 'Factory sent it but the store has not confirmed receiving.')}</p>` : `<p class="hr-muted">${t('모두 입고확인 했어요 👍', 'All received 👍')}</p>`;
     const facBody = !factorySide ? `<p class="hr-muted">${t('공장 매니저·운영진만 봐요.', 'Factory managers and owners only.')}</p>` :
@@ -152,6 +161,7 @@ export async function renderHR(host, c) {
       ${sec('people', '⏰ ' + t(`지각·미출근 (최근 ${PEOPLE_DAYS}일)`, `Late & no-show (${PEOPLE_DAYS} days)`), D.attendance.length, 'red', ppl)}
       ${sec('schedule', '📅 ' + t('스케줄 문제', 'Schedule issues'), schedCount, 'amber', schedBody || `<p class="hr-muted">${t('문제 없어요 👍', 'No issues 👍')}</p>`)}
       ${sec('sold', '🔴 ' + t('지점별 품절', 'Sold out by store'), soldCount, 'amber', soldBody)}
+      ${sec('cakes', '🍰 ' + t('매장별 케이크 재고 · 평균 판매량', 'Cake stock & average sales by store'), cakeLow, 'amber', cakeBody)}
       ${sec('missed', '🧾 ' + t(`발주 누락 (최근 ${MISSED_ORDER_DAYS}일)`, `Missed orders (${MISSED_ORDER_DAYS} days)`), D.missed.length, 'amber', missedBody)}
       ${sec('receive', '📦 ' + t('입고확인 안 함', 'Not received'), D.notRec.length, 'amber', recBody)}
       ${sec('factory', '🏭 ' + t('공장 재고 없음', 'Factory out of stock'), factorySide ? D.factory.length + D.materials.length : 0, 'amber', facBody)}
