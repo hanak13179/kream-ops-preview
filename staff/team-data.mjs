@@ -1,6 +1,6 @@
 // 근무·스케줄 자료: Supabase(실제) 또는 예시 모드(이 기기에만 저장).
 // 예시 모드: 권한 미리보기, 미리보기 사이트, 또는 아직 DB에 표(team-schedule.sql)가 없을 때.
-import {TEAM_STORES, today, addDays, weekStart, weekDates, autoSchedule, geoCheck, localParts, zonedToISO, DEFAULT_RADIUS, DEFAULT_NOTICE_DAYS, noticeOk} from './team-logic.mjs?v=20261202-k2';
+import {TEAM_STORES, today, addDays, weekStart, weekDates, autoSchedule, geoCheck, localParts, zonedToISO, DEFAULT_RADIUS, DEFAULT_NOTICE_DAYS, noticeOk} from './team-logic.mjs?v=20261202-k3';
 
 // 구글 시트 'Kream Ops Schedule' 연결 (apps-script/schedule-sync.gs 를 시트에 붙여 웹앱으로 배포한 주소)
 // 비어 있으면 시트 연결은 건너뛰어요. 시트는 로그인한 사람의 토큰으로 Supabase에서 직접 읽어서 써요 (가짜 자료를 못 넣어요).
@@ -205,7 +205,7 @@ function supaBackend(c, stores) {
         rows(db.from('kream_team_settings').select('*').in('store_id', stores)),
         rows(db.from('kream_team_availability').select('*')),
         rows(db.from('kream_team_prefs').select('*')),
-        rows(db.from('kream_team_shifts').select('*').in('store_id', stores).gte('shift_date', addDays(from, -7)).lte('shift_date', to).order('shift_date').limit(3000)),
+        rows(db.from('kream_team_shifts').select('*').in('store_id', TEAM_STORES).gte('shift_date', addDays(from, -7)).lte('shift_date', to).order('shift_date').limit(3000)),
         rows(db.from('kream_team_shifts').select('*').eq('user_id', me).gte('shift_date', addDays(from, -7)).lte('shift_date', addDays(to, 31))),
         call('kream_team_market', {}).catch(() => []),
         rows(db.from('kream_team_timecards').select('*').gte('clock_in', fromISO).lt('clock_in', toISO).order('clock_in').limit(5000)),

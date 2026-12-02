@@ -147,7 +147,9 @@ export function autoSchedule({store, dates, needs = [], people = [], shifts = []
     if (availability(availabilityRows, p.id, u.date, u.start_min, u.end_min) === 'no') return false;
     const mine = all.filter(x => x.user_id === p.id);
     if (mine.some(x => overlaps(x, s))) return false;
-    if (mine.filter(x => x.date === u.date).length >= maxPerDay) return false;
+    // 같은 매장은 하루 maxPerDay개까지, 다른 매장 근무가 같은 날 있으면 1시간 이상 떨어져야 해요
+    if (mine.filter(x => x.date === u.date && (x.store_id || store) === store).length >= maxPerDay) return false;
+    if (mine.some(x => x.date === u.date && x.store_id && x.store_id !== store && (x.end_min <= u.start_min ? u.start_min - x.end_min : x.start_min - u.end_min) < STORE_GAP_MIN)) return false;
     const max = Number(prefs[p.id]?.max_hours) || DEFAULT_MAX_HOURS;
     return hoursOf(p.id) + shiftMinutes(u) / 60 <= max + 1e-9;
   };
@@ -343,4 +345,19 @@ export function findDoubleBooking(rows = [], shifts = []) {
     if (hit) return {row: r, hit};
   }
   return null;
+}
+
+/** 하루에 두 매장 근무는 사이가 1시간(60분) 이상이면 돼요. 그보다 짧으면 경고할 쌍을 돌려줘요 (겹침은 findDoubleBooking). */
+export const STORE_GAP_MIN = 60;
+export function findTightGaps(rows = [], shifts = [], gap = STORE_GAP_MIN) {
+  const ids = new Set(rows.map(r => r.id)), others = shifts.filter(x => !ids.has(x.id)), out = [];
+  for (const r of rows) {
+    if (!r.user_id) continue;
+    for (const x of [...others, ...rows.filter(y => y.id !== r.id)]) {
+      if (x.user_id !== r.user_id || x.date !== r.date || !x.store_id || !r.store_id || x.store_id === r.store_id) continue;
+      const between = x.end_min <= r.start_min ? r.start_min - x.end_min : r.end_min <= x.start_min ? x.start_min - r.end_min : -1;
+      if (between >= 0 && between < gap) out.push({row: r, other: x, minutes: between});
+    }
+  }
+  return out;
 }

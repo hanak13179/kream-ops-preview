@@ -134,3 +134,14 @@ test('이중 근무 찾기: 다른 매장·키친과 겹치면, 맞바꾸기는 
   assert.equal(findDoubleBooking([{id: 'x', date: '2026-12-08', start_min: 420, end_min: 500, user_id: null}], shifts), null);   // 빈 근무
   assert.equal(findDoubleBooking([{id: 'p', date: '2026-12-09', start_min: 420, end_min: 600, user_id: 'jin'}, {id: 'q', date: '2026-12-09', start_min: 500, end_min: 700, user_id: 'jin'}], []).hit.id, 'q');   // 한 번에 저장하는 것끼리
 });
+import {findTightGaps} from '../team-logic.mjs';
+test('하루 두 매장: 1시간 이상이면 괜찮고, 짧으면 경고 · 자동 채우기도 1시간 지켜요', () => {
+  const kitchen = {id: 'k', store_id: 'finch', date: '2026-12-08', start_min: 420, end_min: 600, position: '키친', user_id: 'jin'};
+  assert.equal(findTightGaps([{id: 'n', store_id: 'richmond-hill', date: '2026-12-08', start_min: 630, end_min: 960, user_id: 'jin'}], [kitchen])[0].minutes, 30);
+  assert.equal(findTightGaps([{id: 'n', store_id: 'richmond-hill', date: '2026-12-08', start_min: 660, end_min: 960, user_id: 'jin'}], [kitchen]).length, 0);   // 딱 1시간
+  assert.equal(findTightGaps([{id: 'n', store_id: 'finch', date: '2026-12-08', start_min: 600, end_min: 960, user_id: 'jin'}], [kitchen]).length, 0);   // 같은 4호점 (키친 → 매장)은 경고 없음
+  const people = [{id: 'jin', stores: ['finch', 'richmond-hill']}];
+  const need = s => [{weekday: 2, start_min: s, end_min: s + 300, count: 1}];
+  assert.equal(autoSchedule({store: 'richmond-hill', dates: ['2026-12-08'], needs: need(630), people, shifts: [kitchen]}).shifts[0].user_id, null);   // 30분 차이: 안 넣어요
+  assert.equal(autoSchedule({store: 'richmond-hill', dates: ['2026-12-08'], needs: need(660), people, shifts: [kitchen]}).shifts[0].user_id, 'jin');  // 1시간: 넣어요
+});

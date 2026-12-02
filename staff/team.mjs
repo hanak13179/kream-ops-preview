@@ -1,14 +1,14 @@
 // 📅 스케줄 (1·3·4호점) — Homebase 같은 근무 관리
 // 출퇴근(POS 100m 안에서만), 이번 주 스케줄(매장별 색), 매니저 스케줄 짜기(자동 채우기·게시),
 // 가능 시간, 휴가(미리 신청), 교대·대타, 근무기록(지각·초과근무·CSV), 요청 승인, 매장 설정. 팁은 Cash$에서 이 출퇴근 시간으로 나눠요.
-import {TEAM_STORES, STORE_COLORS, storeLabel, today, addDays, weekStart, weekDates, weekday, fmtTime, fmtRange, fmtDate, dayName, timeValue, findDoubleBooking, parseTime,
+import {TEAM_STORES, STORE_COLORS, storeLabel, today, addDays, weekStart, weekDates, weekday, fmtTime, fmtRange, fmtDate, dayName, timeValue, findDoubleBooking, findTightGaps, parseTime,
   shiftHours, shiftIssues, autoSchedule, copyWeek, availability, onTimeOff, geoCheck, workedHours, onBreak, localParts, timesheet, timesheetCsv,
   lateMinutes, shiftStatus, zonedToISO, breakMinutes, DEFAULT_RADIUS, DEFAULT_NOTICE_DAYS, DEFAULT_MAX_HOURS, tcDate,
-  lateRecord, clockOutReminder, payPeriod, payrollSummary, tipShiftsFromTimecards, LATE_STRONG, wantHours} from './team-logic.mjs?v=20261202-k2';
+  lateRecord, clockOutReminder, payPeriod, payrollSummary, tipShiftsFromTimecards, LATE_STRONG, wantHours} from './team-logic.mjs?v=20261202-k3';
 import {splitTips} from './tip-split.mjs?v=20261123-tips1';
 import {fetchTips} from './cash-count.mjs?v=20261125-pr789';
 import {pushState, enablePush, disablePush, PUSH_TOPICS} from './push.mjs?v=20261125-live-push';
-import {teamBackend, friendlyError, SCHEDULE_SHEET_URL, SCHEDULE_AUTO_SYNC, SCHEDULE_SHEET_LINK, newId} from './team-data.mjs?v=20261202-k2';
+import {teamBackend, friendlyError, SCHEDULE_SHEET_URL, SCHEDULE_AUTO_SYNC, SCHEDULE_SHEET_LINK, newId} from './team-data.mjs?v=20261202-k3';
 
 const S = {tab: 'week', week: weekStart(today()), filter: 'all', mine: true, build: false, buildStore: null, edit: null, swapFor: null, punchMsg: null,
   msg: '', err: false, busy: false, data: null, api: null, clockStore: null, tsFrom: null, tsTo: null, tsStore: 'all', tcEdit: null, av: null, setStore: null, setDraft: null, fix: null, pay: null, push: null};
@@ -78,6 +78,8 @@ export async function renderTeam(host, c) {
   const stores = (c.stores || []).map(s => s.id).filter(id => TEAM_STORES.includes(id));
   if (!stores.length) { host.innerHTML = `<p class="empty">${t('스케줄은 1·3·4호점에서 써요.', 'Scheduling is for stores 1, 3 and 4.')}</p>`; return; }
   const role = c.profile?.role, manager = MANAGER_ROLES.includes(role) || !!c.profile?.store_manager || !!c.profile?.general_manager;
+  // 매니저는 1·3·4호점 스케줄을 다 봐요 (고치기는 자기 매장만)
+  const viewStores = manager ? TEAM_STORES.slice() : stores;
   if (!S.buildStore || !stores.includes(S.buildStore)) S.buildStore = stores.includes(c.store) ? c.store : stores[0];
   if (!S.clockStore || !stores.includes(S.clockStore)) S.clockStore = stores.includes(c.store) ? c.store : stores[0];
   if (!S.setStore || !stores.includes(S.setStore)) S.setStore = S.buildStore;
@@ -108,6 +110,12 @@ export async function renderTeam(host, c) {
   const flagText = {open: t('퇴근 안 함', 'No clock-out'), late: t('늦음', 'Late'), unscheduled: t('스케줄 없음', 'Unscheduled'), far: t('위치 밖', 'Outside'), edited: t('수정됨', 'Edited'), nobreak: t('5시간+ 휴식 없음', '5h+ no break')};
   // 빠른 고치기: 바꾸기 전 모습을 기억해 두고 (되돌리기), 게시된 근무면 시트도 같이 맞춰요
   // 한 사람이 같은 시간에 두 근무 (다른 매장 포함)면 저장하지 않아요. 서버도 한 번 더 막아요.
+  // 하루에 두 매장: 사이가 1시간보다 짧으면 경고하고, 그래도 저장할지 물어봐요
+  function tightOk(rows) {
+    const g = findTightGaps(rows.map(r => ({...r, store_id: r.store_id || S.buildStore})), D().shifts); if (!g.length) return true;
+    const x = g[0];
+    return confirm(`⚠️ ${nameOf(x.row.user_id)} · ${fmtDate(x.row.date, lang)}\n${storeLabel(x.other.store_id, lang)} ${fmtRange(x.other.start_min, x.other.end_min, lang)}\n→ ${storeLabel(x.row.store_id || S.buildStore, lang)} ${fmtRange(x.row.start_min, x.row.end_min, lang)}\n\n${t(`두 매장 사이가 ${x.minutes}분이에요. 이동 시간 1시간보다 짧아요. 그래도 저장할까요?`, `Only ${x.minutes} min between the two stores (less than 1 hour to travel). Save anyway?`)}`);
+  }
   function doubleBooked(rows) {
     const f = findDoubleBooking(rows, D().shifts); if (!f) return '';
     const {row: r, hit} = f;
@@ -116,6 +124,7 @@ export async function renderTeam(host, c) {
   function quickSave(rows, label, created = false) {
     const pick = r => ({id: r.id, date: r.date, start_min: r.start_min, end_min: r.end_min, user_id: r.user_id || null, position: r.position || '', note: r.note || '', published: !!r.published});
     { const clash = doubleBooked(rows.map(r => ({...r, store_id: r.store_id || S.buildStore}))); if (clash) { S.msg = clash; S.err = true; draw(); return; } }
+    if (!tightOk(rows)) return;
     const store = S.buildStore, before = created ? [] : rows.map(r => D().shifts.find(x => x.id === r.id)).filter(Boolean).map(pick);
     S.undo = {store, rows: before, deleteIds: created ? rows.map(r => r.id) : [], label};
     run(async () => { await api.saveShifts(store, rows.map(pick)); return rows.some(r => r.published) ? sheet('syncWeek', S.week, {stores: [store]}) : ''; }, extra => t('바꿨어요', 'Changed') + (extra || ''));
@@ -258,6 +267,7 @@ export async function renderTeam(host, c) {
     if (pw) tg.push(`<span class="tm-tag">${pw.status === 'open' ? '🛒 ' + t('마켓에 올림', 'On the market') : '🔁 ' + t('교환 대기', 'Swap pending')}</span>`);
     const canSwap = !build && s.user_id === me && s.date >= today() && s.published && !pw && st.status !== 'working';
     if (build) shiftIssues(s, {shifts: D().shifts, availabilityRows: D().availability, timeOff: D().timeOff, prefs: D().prefs}).forEach(i => tg.push(`<span class="tm-tag issue">${issueText[i]}</span>`));
+    if (build) { const g = findTightGaps([s], D().shifts)[0]; if (g) tg.push(`<span class="tm-tag issue" style="background:#fef3c7;color:#92400e">🚗 ${esc(storeLabel(g.other.store_id, lang).split(' ')[0])} ${t(`${g.minutes}분 차이`, `${g.minutes} min gap`)}</span>`); }
     const picking = build && S.swapPick === s.id;
     return `<div class="tm-shift ${s.user_id === me ? 'mine' : ''} ${s.published ? '' : 'draft'}" style="background:${col.bg};border-left:5px solid ${col.line};${picking ? 'outline:3px solid #f59e0b;outline-offset:2px;' : ''}${build ? 'flex-wrap:wrap;' : ''}" ${build ? '' : `data-act="shift"`} data-id="${esc(s.id)}">
       <div><div><b>${esc(fmtRange(s.start_min, s.end_min, lang))}</b> · <span class="who">${esc(pendingSheetName ? s.note.slice('시트 이름 확인:'.length).trim() : nameOf(s.user_id))}</span></div>
@@ -305,7 +315,7 @@ export async function renderTeam(host, c) {
     const dates = weekDates(S.week);
     const shown = D().shifts.filter(s => s.date >= S.week && s.date <= dates[6] && (S.filter === 'all' || (S.filter === 'finch-kitchen' ? s.store_id === 'finch' && isKitchen(s) : s.store_id === S.filter)) && (!S.mine || s.user_id === me));
     const offs = D().timeOff.filter(o => o.status === 'approved');
-    const chips = `<div class="tm-chips"><span class="tm-chip ${S.filter === 'all' ? 'on' : ''}" data-act="filter" data-v="all">${t('전체', 'All')}</span>${stores.map(s => `<span class="tm-chip ${S.filter === s ? 'on' : ''}" style="background:${colorOf(s).bg}" data-act="filter" data-v="${s}">${esc(storeLabel(s, lang))}</span>`).join('')}${stores.includes('finch') ? `<span class="tm-chip ${S.filter === 'finch-kitchen' ? 'on' : ''}" style="background:#ffedd5" data-act="filter" data-v="finch-kitchen">🍳 ${t('4호점 키친', 'Finch kitchen')}</span>` : ''}
+    const chips = `<div class="tm-chips"><span class="tm-chip ${S.filter === 'all' ? 'on' : ''}" data-act="filter" data-v="all">${t('전체', 'All')}</span>${viewStores.map(s => `<span class="tm-chip ${S.filter === s ? 'on' : ''}" style="background:${colorOf(s).bg}" data-act="filter" data-v="${s}">${esc(storeLabel(s, lang))}</span>`).join('')}${viewStores.includes('finch') ? `<span class="tm-chip ${S.filter === 'finch-kitchen' ? 'on' : ''}" style="background:#ffedd5" data-act="filter" data-v="finch-kitchen">🍳 ${t('4호점 키친', 'Finch kitchen')}</span>` : ''}
       <span class="tm-chip ${S.mine ? 'on' : ''}" data-act="mine">👤 ${t('내 근무만', 'Only mine')}</span></div>`;
     const myHours = D().shifts.filter(s => s.user_id === me && s.date >= S.week && s.date <= dates[6]).reduce((a, s) => a + shiftHours(s), 0);
     return `<div class="tm-card">${weekNav()}${chips}
@@ -313,7 +323,7 @@ export async function renderTeam(host, c) {
       <p class="tm-muted" style="margin:4px 0">${t(`이번 주 내 근무 ${Math.round(myHours * 100) / 100}시간`, `My hours this week: ${Math.round(myHours * 100) / 100}`)} · ${t('못 하는 날은 🔁 교환하기로 쉬프트 마켓에 올려요', 'Can’t make it? Tap 🔁 Swap to post it to the shift market')}</p>
       ${legendHtml()}
       ${swapPanel(D().shifts.find(s => s.id === S.swapFor))}
-      ${(S.mine || S.filter !== 'all' ? [null] : stores).map(st => {
+      ${(S.mine || S.filter !== 'all' ? [null] : viewStores).map(st => {
         const part = st ? shown.filter(s => s.store_id === st) : shown;
         const head = st ? `<div style="margin:14px 0 2px;padding:8px 12px;border-radius:12px;background:${colorOf(st).bg};border-left:6px solid ${colorOf(st).line};font-weight:800">${esc(storeLabel(st, lang))} <small class="tm-muted" style="font-weight:600">· ${part.length}${t('개 근무', ' shifts')}</small></div>` : '';
         return head + dates.map(d => {
@@ -719,6 +729,7 @@ export async function renderTeam(host, c) {
       if (!(e.end_min > e.start_min)) { say(t('끝나는 시간이 시작보다 늦어야 해요', 'End time must be after start time'), true); return; }
       const row = {id: e.id || newId(), date: e.date, start_min: e.start_min, end_min: e.end_min, user_id: e.user_id || null, position: e.position, note: e.note, published: !!e.published};
       { const clash = doubleBooked([row]); if (clash) { S.msg = clash; S.err = true; draw(); return; } }
+      if (!tightOk([{...row, store_id: S.buildStore}])) return;
       S.edit = null; run(async () => {await api.saveShifts(S.buildStore,[row]);return row.published ? sheet('syncWeek',S.week,{stores:[S.buildStore]}) : '';}, extra=>t('저장했어요','Saved')+(extra||''));
       return;
     }
