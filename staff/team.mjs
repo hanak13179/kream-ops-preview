@@ -1,14 +1,14 @@
 // 📅 스케줄 (1·3·4호점) — Homebase 같은 근무 관리
 // 출퇴근(POS 100m 안에서만), 이번 주 스케줄(매장별 색), 매니저 스케줄 짜기(자동 채우기·게시),
 // 가능 시간, 휴가(미리 신청), 교대·대타, 근무기록(지각·초과근무·CSV), 요청 승인, 매장 설정. 팁은 Cash$에서 이 출퇴근 시간으로 나눠요.
-import {TEAM_STORES, STORE_COLORS, storeLabel, today, addDays, weekStart, weekDates, weekday, fmtTime, fmtRange, fmtDate, dayName, timeValue, parseTime,
+import {TEAM_STORES, STORE_COLORS, storeLabel, today, addDays, weekStart, weekDates, weekday, fmtTime, fmtRange, fmtDate, dayName, timeValue, findDoubleBooking, parseTime,
   shiftHours, shiftIssues, autoSchedule, copyWeek, availability, onTimeOff, geoCheck, workedHours, onBreak, localParts, timesheet, timesheetCsv,
   lateMinutes, shiftStatus, zonedToISO, breakMinutes, DEFAULT_RADIUS, DEFAULT_NOTICE_DAYS, DEFAULT_MAX_HOURS, tcDate,
-  lateRecord, clockOutReminder, payPeriod, payrollSummary, tipShiftsFromTimecards, LATE_STRONG, wantHours} from './team-logic.mjs?v=20261201-pref';
+  lateRecord, clockOutReminder, payPeriod, payrollSummary, tipShiftsFromTimecards, LATE_STRONG, wantHours} from './team-logic.mjs?v=20261202-k2';
 import {splitTips} from './tip-split.mjs?v=20261123-tips1';
 import {fetchTips} from './cash-count.mjs?v=20261125-pr789';
 import {pushState, enablePush, disablePush, PUSH_TOPICS} from './push.mjs?v=20261125-live-push';
-import {teamBackend, friendlyError, SCHEDULE_SHEET_URL, SCHEDULE_AUTO_SYNC, SCHEDULE_SHEET_LINK, newId} from './team-data.mjs?v=20261201-pref';
+import {teamBackend, friendlyError, SCHEDULE_SHEET_URL, SCHEDULE_AUTO_SYNC, SCHEDULE_SHEET_LINK, newId} from './team-data.mjs?v=20261202-k2';
 
 const S = {tab: 'week', week: weekStart(today()), filter: 'all', mine: true, build: false, buildStore: null, edit: null, swapFor: null, punchMsg: null,
   msg: '', err: false, busy: false, data: null, api: null, clockStore: null, tsFrom: null, tsTo: null, tsStore: 'all', tcEdit: null, av: null, setStore: null, setDraft: null, fix: null, pay: null, push: null};
@@ -109,13 +109,9 @@ export async function renderTeam(host, c) {
   // 빠른 고치기: 바꾸기 전 모습을 기억해 두고 (되돌리기), 게시된 근무면 시트도 같이 맞춰요
   // 한 사람이 같은 시간에 두 근무 (다른 매장 포함)면 저장하지 않아요. 서버도 한 번 더 막아요.
   function doubleBooked(rows) {
-    const ids = new Set(rows.map(r => r.id)), others = D().shifts.filter(x => !ids.has(x.id));
-    for (const r of rows) {
-      if (!r.user_id) continue;
-      const hit = [...others, ...rows.filter(x => x.id !== r.id)].find(x => x.user_id === r.user_id && x.date === r.date && x.start_min < r.end_min && r.start_min < x.end_min);
-      if (hit) return `⚠️ ${nameOf(r.user_id)} · ${fmtDate(r.date, lang)} ${fmtRange(hit.start_min, hit.end_min, lang)} ${storeLabel(hit.store_id || S.buildStore, lang)}${isKitchen(hit) ? ' 🍳' : ''} ${t('근무와 시간이 겹쳐요. 한 사람은 같은 시간에 한 곳만 갈 수 있어요.', 'overlaps another shift. One person can only be in one place at a time.')}`;
-    }
-    return '';
+    const f = findDoubleBooking(rows, D().shifts); if (!f) return '';
+    const {row: r, hit} = f;
+    return `⚠️ ${nameOf(r.user_id)} · ${fmtDate(r.date, lang)} ${fmtRange(hit.start_min, hit.end_min, lang)} ${storeLabel(hit.store_id || S.buildStore, lang)}${isKitchen(hit) ? ' 🍳' : ''} ${t('근무와 시간이 겹쳐요. 한 사람은 같은 시간에 한 곳만 갈 수 있어요.', 'overlaps another shift. One person can only be in one place at a time.')}`;
   }
   function quickSave(rows, label, created = false) {
     const pick = r => ({id: r.id, date: r.date, start_min: r.start_min, end_min: r.end_min, user_id: r.user_id || null, position: r.position || '', note: r.note || '', published: !!r.published});

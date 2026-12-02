@@ -1,6 +1,6 @@
 // 근무·스케줄 자료: Supabase(실제) 또는 예시 모드(이 기기에만 저장).
 // 예시 모드: 권한 미리보기, 미리보기 사이트, 또는 아직 DB에 표(team-schedule.sql)가 없을 때.
-import {TEAM_STORES, today, addDays, weekStart, weekDates, autoSchedule, geoCheck, localParts, zonedToISO, DEFAULT_RADIUS, DEFAULT_NOTICE_DAYS, noticeOk} from './team-logic.mjs?v=20261201-pref';
+import {TEAM_STORES, today, addDays, weekStart, weekDates, autoSchedule, geoCheck, localParts, zonedToISO, DEFAULT_RADIUS, DEFAULT_NOTICE_DAYS, noticeOk} from './team-logic.mjs?v=20261202-k2';
 
 // 구글 시트 'Kream Ops Schedule' 연결 (apps-script/schedule-sync.gs 를 시트에 붙여 웹앱으로 배포한 주소)
 // 비어 있으면 시트 연결은 건너뛰어요. 시트는 로그인한 사람의 토큰으로 Supabase에서 직접 읽어서 써요 (가짜 자료를 못 넣어요).
@@ -21,6 +21,7 @@ export const friendlyError = (e, t) => {
     [/Already clocked in/, ['이미 출근했어요.', 'You are already clocked in.']],
     [/Not clocked in/, ['출근 기록이 없어요.', 'You are not clocked in.']],
     [/needs (\d+) days notice/, null],
+    [/Double booked/, ['그 사람은 그 시간에 다른 근무가 있어요 (다른 매장·4호점 키친 포함). 한 사람은 같은 시간에 한 곳만 갈 수 있어요.', 'That person already has a shift at that time (another store or the Finch kitchen).']],
     [/You already work then/, ['그 시간에 이미 근무가 있어요.', 'You already work at that time.']],
     [/Swap already requested/, ['이미 교대 요청이 있어요.', 'A swap is already requested for this shift.']],
     [/Fix already requested/, ['이미 고치기 요청이 있어요.', 'A fix is already requested.']],

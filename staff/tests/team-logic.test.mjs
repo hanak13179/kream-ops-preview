@@ -123,3 +123,14 @@ test('자동 스케줄: 다른 매장(4호점 키친 포함)에 이미 근무가
   const r = autoSchedule({store: 'richmond-hill', dates, needs: [{weekday: 1, start_min: 540, end_min: 900, count: 1}], people, shifts: kitchen});
   assert.equal(r.shifts[0].user_id, null);   // 9시 근무는 7–10 키친과 겹쳐서 빈 근무로
 });
+import {findDoubleBooking} from '../team-logic.mjs';
+test('이중 근무 찾기: 다른 매장·키친과 겹치면, 맞바꾸기는 괜찮아요', () => {
+  const shifts = [{id: 'k', store_id: 'finch', date: '2026-12-08', start_min: 420, end_min: 600, position: '키친', user_id: 'jin'},
+    {id: 'a', store_id: 'richmond-hill', date: '2026-12-08', start_min: 660, end_min: 960, user_id: 'jin'},
+    {id: 'b', store_id: 'finch', date: '2026-12-08', start_min: 660, end_min: 960, user_id: 'sue'}];
+  assert.equal(findDoubleBooking([{id: 'n', date: '2026-12-08', start_min: 540, end_min: 720, user_id: 'jin'}], shifts).hit.id, 'k');
+  assert.equal(findDoubleBooking([{id: 'n', date: '2026-12-08', start_min: 600, end_min: 660, user_id: 'jin'}], shifts), null);   // 10–11시: 딱 붙는 건 괜찮아요
+  assert.equal(findDoubleBooking([{...shifts[1], user_id: 'sue'}, {...shifts[2], user_id: 'jin'}], shifts), null);   // 맞바꾸기
+  assert.equal(findDoubleBooking([{id: 'x', date: '2026-12-08', start_min: 420, end_min: 500, user_id: null}], shifts), null);   // 빈 근무
+  assert.equal(findDoubleBooking([{id: 'p', date: '2026-12-09', start_min: 420, end_min: 600, user_id: 'jin'}, {id: 'q', date: '2026-12-09', start_min: 500, end_min: 700, user_id: 'jin'}], []).hit.id, 'q');   // 한 번에 저장하는 것끼리
+});

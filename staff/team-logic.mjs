@@ -333,3 +333,14 @@ export function payrollSummary({timecards = [], shifts = [], people = [], from, 
     card_tips: Number(tipOf(r.name).card) || 0, cash_tips: Number(tipOf(r.name).cash) || 0,
     stores: [...new Set(r.cards.map(c => c.store_id))]}));
 }
+
+/** 한 사람이 같은 시간에 두 근무인지 (다른 매장 포함). 저장하려는 rows 끼리도 확인. 겹치는 첫 쌍을 돌려줘요. */
+export function findDoubleBooking(rows = [], shifts = []) {
+  const ids = new Set(rows.map(r => r.id)), others = shifts.filter(x => !ids.has(x.id));
+  for (const r of rows) {
+    if (!r.user_id) continue;
+    const hit = [...others, ...rows.filter(x => x.id !== r.id)].find(x => x.user_id === r.user_id && x.date === r.date && x.start_min < r.end_min && r.start_min < x.end_min);
+    if (hit) return {row: r, hit};
+  }
+  return null;
+}
