@@ -52,7 +52,7 @@ async function availabilityRows() {
  const [profiles, avail, prefs] = await Promise.all([
   db(`kream_profiles?select=user_id,display_name,role&user_id=${inIds}&active=eq.true&access_blocked=eq.false&order=display_name`),
   db(`kream_team_availability?select=user_id,weekday,kind,start_min,end_min&user_id=${inIds}`),
-  db(`kream_team_prefs?select=user_id,max_hours,desired_hours,want_max,note,updated_at&user_id=${inIds}`)
+  db(`kream_team_prefs?select=user_id,max_hours,desired_hours,want_max,note,preferred_store,updated_at&user_id=${inIds}`)
  ]);
  const rows = profiles.filter((p: any) => p.role !== 'owner').map((p: any) => ({
   user_id: p.user_id, name: p.display_name,

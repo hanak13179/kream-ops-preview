@@ -70,3 +70,9 @@ test('가능 시간 탭: 매장별 덩어리, 색 칸, 안 적은 사람은 아�
  assert.equal(t.cells.find(x=>x.row===fin+2&&x.col===1).bg,'#f8d7da');
  assert.ok(t.styles.some(s=>s.row===fin+3&&s.italic));
 });
+test('선호 매장: 여러 매장 직원은 선호 매장 묶음에 🏠',()=>{
+ const {c}=script();
+ const t=c.availabilityTable([{user_id:'b',name:'정우',stores:['downtown','finch'],days:[{kind:'all'},null,null,null,null,null,null],prefs:{preferred_store:'finch'}}],'x');
+ const flat=JSON.parse(JSON.stringify(t.out)).map(r=>r[0]);
+ assert.ok(flat.includes('정우 ⇄ 🏠'));assert.ok(flat.includes('정우 ⇄'));
+});

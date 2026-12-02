@@ -105,3 +105,14 @@ test('wanted hours steer auto-schedule but stay fair',()=>{
  const hs=id=>small.filter(s=>s.user_id===id).length;
  assert.ok(hs('few')>=1&&hs('mid')>=1,'everyone gets some'); assert.ok(hs('max')>=hs('mid'));
 });
+test('자동 스케줄: 선호 매장인 사람에게 그 매장 근무를 먼저 줘요', () => {
+  const dates = ['2026-12-07'];
+  const needs = [{weekday: 1, start_min: 600, end_min: 960, count: 1}];
+  const people = [{id: 'a', stores: ['finch', 'richmond-hill']}, {id: 'b', stores: ['finch', 'richmond-hill']}];
+  const prefs = {a: {preferred_store: 'richmond-hill'}, b: {preferred_store: 'finch'}};
+  assert.equal(autoSchedule({store: 'finch', dates, needs, people, prefs}).shifts[0].user_id, 'b');
+  assert.equal(autoSchedule({store: 'richmond-hill', dates, needs, people, prefs}).shifts[0].user_id, 'a');
+  // 선호 매장 사람이 안 되는 날이면 다른 사람이 들어가요
+  const off = [{user_id: 'b', weekday: 1, kind: 'none'}];
+  assert.equal(autoSchedule({store: 'finch', dates, needs, people, prefs, availabilityRows: off}).shifts[0].user_id, 'a');
+});

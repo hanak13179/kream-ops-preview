@@ -304,7 +304,7 @@ function availCell(a){return !a?'':a.kind==='none'?'✗':a.kind==='range'?`${sho
 // 한눈에 보기: 매장마다 한 덩어리, 요일 칸은 색으로 (초록 언제든 · 노랑 시간 지정 · 빨강 안 돼요 · 회색 안 적음)
 function availabilityTable(rows,stamp){
  const head=['이름','월','화','수','목','금','토','일','원함/최대','메모'];
- const out=[[`👥 가능 시간 · ${stamp}`],['✓ 언제든 · 10-16 시간 · ✗ 안 됨 · 빈칸 안 적음 · ⇄ 여러 매장']];
+ const out=[[`👥 가능 시간 · ${stamp}`],['✓ 언제든 · 10-16 시간 · ✗ 안 됨 · 빈칸 안 적음 · ⇄ 여러 매장 · 🏠 선호 매장']];
  const styles=[{row:0,bold:true,size:14},{row:1,color:'#6b665c'}],cells=[];
  STORES.forEach(st=>{
   const list=rows.filter(r=>r.stores.indexOf(st)>=0);if(!list.length)return;
@@ -314,7 +314,7 @@ function availabilityTable(rows,stamp){
   styles.push({row:out.length,bold:true,bg:'#efe9da',align:'center'});out.push(head);
   list.slice().sort((x,y)=>(!x.days.some(Boolean)&&!x.prefs)-(!y.days.some(Boolean)&&!y.prefs)||String(x.name).localeCompare(String(y.name))).forEach(r=>{
    const p=r.prefs||{},set=r.days.some(Boolean)||!!r.prefs;
-   out.push([r.name+(r.stores.length>1?' ⇄':'')].concat(r.days.map(availCell),[(p.want_max?'💪':(p.desired_hours==null?'–':p.desired_hours))+'/'+(p.max_hours==null?40:p.max_hours)+'h',p.note||'']));
+   out.push([r.name+(r.stores.length>1?' ⇄':'')+(p.preferred_store&&p.preferred_store===st&&r.stores.length>1?' 🏠':'')].concat(r.days.map(availCell),[(p.want_max?'💪':(p.desired_hours==null?'–':p.desired_hours))+'/'+(p.max_hours==null?40:p.max_hours)+'h',p.note||'']));
    r.days.forEach((d,i)=>cells.push({row:out.length-1,col:1+i,bg:AVAIL_COLORS[d?d.kind:'unset']}));
    if(!set)styles.push({row:out.length-1,color:'#9a9488',italic:true});
   });
