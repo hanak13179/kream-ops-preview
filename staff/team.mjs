@@ -24,7 +24,7 @@ function ensureStyle() {
 .tm h3{margin:0 0 8px;font-size:18px}.tm h4{margin:0 0 6px;font-size:15px}
 .tm-banner{background:#fff7d6;border:1px solid #f0dc8a;border-radius:14px;padding:10px 12px;font-size:13px;margin:8px 0}
 .tm-banner button{margin-left:6px}
-.tm-tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0 2px;scrollbar-width:none}
+.tm-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 2px}
 .tm-tabs button{flex:0 0 auto;border:1px solid #e4ddcc;background:#fff;border-radius:999px;padding:8px 12px;font-size:14px;font-weight:700;color:#4a463c}
 .tm-tabs button.on{background:#3e4b33;color:#fff;border-color:#3e4b33}
 .tm-badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#d9534f;color:#fff;font-size:11px;line-height:18px;text-align:center;margin-left:4px}
