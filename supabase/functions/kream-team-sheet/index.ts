@@ -42,6 +42,29 @@ async function scheduleBlocks(known:any[]=[],onlyStore='',onlyWeek='') {
  return [...groups.values()];
 }
 
+
+// 직원 가능 시간 → 시트 'Availability' 탭 (1·3·4호점 직원, 앱에서 적은 그대로)
+async function availabilityRows() {
+ const members = await db(`kream_memberships?select=user_id,store_id&store_id=in.(${STORES.join(',')})`);
+ const ids = [...new Set(members.map((m: any) => m.user_id))];
+ if (!ids.length) return {rows: [], fingerprint: ''};
+ const inIds = `in.(${ids.join(',')})`;
+ const [profiles, avail, prefs] = await Promise.all([
+  db(`kream_profiles?select=user_id,display_name,role&user_id=${inIds}&active=eq.true&access_blocked=eq.false&order=display_name`),
+  db(`kream_team_availability?select=user_id,weekday,kind,start_min,end_min&user_id=${inIds}`),
+  db(`kream_team_prefs?select=user_id,max_hours,desired_hours,want_max,note,preferred_store,updated_at&user_id=${inIds}`)
+ ]);
+ const rows = profiles.filter((p: any) => p.role !== 'owner').map((p: any) => ({
+  user_id: p.user_id, name: p.display_name,
+  stores: STORES.filter(st => members.some((m: any) => m.user_id === p.user_id && m.store_id === st)),
+  days: [1, 2, 3, 4, 5, 6, 0].map(d => { const a = avail.find((x: any) => x.user_id === p.user_id && Number(x.weekday) === d); return a ? {kind: a.kind, start_min: a.start_min, end_min: a.end_min} : null; }),
+  prefs: prefs.find((x: any) => x.user_id === p.user_id) || null
+ }));
+ const value = JSON.stringify(rows);
+ const fingerprint = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))].map(b => b.toString(16).padStart(2, '0')).join('');
+ return {rows, fingerprint};
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return new Response('Method not allowed', {status: 405});
   try {
@@ -49,6 +72,7 @@ Deno.serve(async (req: Request) => {
     const fingerprint=supplied ? [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(supplied)))].map(b=>b.toString(16).padStart(2,'0')).join('') : '';
     if (!(cfg?.fingerprint ? await equalSecret(fingerprint,cfg.fingerprint) : await equalSecret(supplied,cfg?.secret||''))) return new Response('Unauthorized', {status: 401});
     const body = await req.json();
+    if(body.action==='pullAvailability')return Response.json({ok:true,...await availabilityRows()});
     if(body.action==='pullSchedules')return Response.json({ok:true,blocks:await scheduleBlocks(Array.isArray(body.known_blocks)?body.known_blocks:[])});
     const store = String(body.store_id || ''), week = String(body.week_start || '');
     if (!STORES.includes(store) || !/^\d{4}-\d{2}-\d{2}$/.test(week) || new Date(week + 'T12:00:00Z').getUTCDay() !== 1) return Response.json({ok: false, error: 'Bad store or week'}, {status: 400});

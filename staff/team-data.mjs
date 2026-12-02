@@ -1,6 +1,6 @@
 // 근무·스케줄 자료: Supabase(실제) 또는 예시 모드(이 기기에만 저장).
 // 예시 모드: 권한 미리보기, 미리보기 사이트, 또는 아직 DB에 표(team-schedule.sql)가 없을 때.
-import {TEAM_STORES, today, addDays, weekStart, weekDates, autoSchedule, geoCheck, localParts, zonedToISO, DEFAULT_RADIUS, DEFAULT_NOTICE_DAYS, noticeOk} from './team-logic.mjs?v=20261125-pr789';
+import {TEAM_STORES, today, addDays, weekStart, weekDates, autoSchedule, geoCheck, localParts, zonedToISO, DEFAULT_RADIUS, DEFAULT_NOTICE_DAYS, noticeOk} from './team-logic.mjs?v=20261201-pref';
 
 // 구글 시트 'Kream Ops Schedule' 연결 (apps-script/schedule-sync.gs 를 시트에 붙여 웹앱으로 배포한 주소)
 // 비어 있으면 시트 연결은 건너뛰어요. 시트는 로그인한 사람의 토큰으로 Supabase에서 직접 읽어서 써요 (가짜 자료를 못 넣어요).
@@ -114,7 +114,7 @@ function demoBackend(c) {
       };
     },
     saveSettings(store, s) { db.settings[store] = {...db.settings[store], ...s, store_id: store}; save(); return ok(); },
-    saveAvailability(rows, max, note, want = {}) { db.availability = db.availability.filter(a => a.user_id !== me).concat(rows.map(r => ({...r, user_id: me}))); db.prefs[me] = {max_hours: max, note, desired_hours: want.desired_hours ?? null, want_max: !!want.want_max}; save(); return ok(); },
+    saveAvailability(rows, max, note, want = {}) { db.availability = db.availability.filter(a => a.user_id !== me).concat(rows.map(r => ({...r, user_id: me}))); db.prefs[me] = {max_hours: max, note, desired_hours: want.desired_hours ?? null, want_max: !!want.want_max, preferred_store: want.preferred_store || null}; save(); return ok(); },
     saveShifts(store, rows, deleteIds = []) {
       db.shifts = db.shifts.filter(s => !deleteIds.includes(s.id));
       for (const r of rows) { const i = db.shifts.findIndex(s => s.id === r.id), v = {...r, store_id: store, id: r.id || uuid()}; if (i >= 0) db.shifts[i] = {...v, published: db.shifts[i].published || !!r.published}; else db.shifts.push(v); }
@@ -223,7 +223,7 @@ function supaBackend(c, stores) {
       };
     },
     saveSettings: (store, s) => call('kream_team_save_settings', {target_store: store, new_lat: s.lat ?? null, new_lng: s.lng ?? null, new_radius: s.radius_m, new_notice: s.notice_days, new_swap_approval: s.swap_approval, new_needs: s.needs || []}),
-    saveAvailability: (list, max, note, want = {}) => call('kream_team_save_availability', {rows: list, new_max_hours: max === '' || max == null ? null : Number(max), new_note: note || '', new_desired_hours: want.desired_hours === '' || want.desired_hours == null ? null : Number(want.desired_hours), new_want_max: !!want.want_max}),
+    saveAvailability: (list, max, note, want = {}) => call('kream_team_save_availability', {rows: list, new_max_hours: max === '' || max == null ? null : Number(max), new_note: note || '', new_desired_hours: want.desired_hours === '' || want.desired_hours == null ? null : Number(want.desired_hours), new_want_max: !!want.want_max, new_preferred_store: want.preferred_store || null}),
     saveShifts: (store, list, deleteIds = []) => call('kream_team_save_shifts', {target_store: store, rows: list.map(s => ({...s, id: s.id || uuid()})), delete_ids: deleteIds}),
     publish: (store, from, to) => call('kream_team_publish', {target_store: store, from_date: from, to_date: to}),
     requestTimeOff: (from, to, reason) => call('kream_team_request_time_off', {request_id: uuid(), from_date: from, to_date: to, why: reason || ''}),

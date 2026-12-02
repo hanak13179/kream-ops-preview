@@ -157,9 +157,11 @@ export function autoSchedule({store, dates, needs = [], people = [], shifts = []
   units.sort((a, b) => a.options - b.options || a.date.localeCompare(b.date) || a.start_min - b.start_min);
   for (const u of units) {
     const c = pool.filter(p => fits(p, u));
+    // 이 매장을 선호하는 사람 먼저 (다른 매장을 선호하는 사람은 뒤로) →
     // 원하는 시간을 아직 못 채운 사람 먼저 → 그 안에서는 원하는 시간 대비 비율이 낮은 사람 (공평하게)
     const fill = id => hoursOf(id) / wantHours(prefs[id]), under = id => hoursOf(id) + 1e-9 < wantHours(prefs[id]) ? 0 : 1;
-    c.sort((a, b) => under(a.id) - under(b.id) || fill(a.id) - fill(b.id) || daysOf(a.id) - daysOf(b.id) || hash(a.id + u.date) - hash(b.id + u.date));
+    const prefRank = id => { const ps = prefs[id]?.preferred_store; return !ps ? 1 : ps === store ? 0 : 2; };
+    c.sort((a, b) => prefRank(a.id) - prefRank(b.id) || under(a.id) - under(b.id) || fill(a.id) - fill(b.id) || daysOf(a.id) - daysOf(b.id) || hash(a.id + u.date) - hash(b.id + u.date));
     const s = {date: u.date, store_id: store, start_min: u.start_min, end_min: u.end_min, position: u.position, user_id: c[0]?.id || null, published: false, auto: true};
     all.push(s); added.push(s);
     if (!c.length) unfilled.push({date: u.date, start_min: u.start_min, end_min: u.end_min, position: u.position, missing: 1});

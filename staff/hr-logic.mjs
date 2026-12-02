@@ -1,6 +1,6 @@
 // 📊 HR Management — 화면 없이 계산만 (테스트: tests/hr-logic.test.mjs)
 // 발주·캐시·품절·공장 재고·입고확인 + 사람(지각·미출근·퇴근 안 찍음·스케줄) 문제를 한곳에 모아요.
-import {today as torontoToday, addDays, weekStart, weekDates, localParts, lateMinutes, shiftStatus, shiftIssues, tcDate, TEAM_STORES} from './team-logic.mjs?v=20261125-pr789';
+import {today as torontoToday, addDays, weekStart, weekDates, localParts, lateMinutes, shiftStatus, shiftIssues, tcDate, TEAM_STORES} from './team-logic.mjs?v=20261201-pref';
 
 export const ORDER_STORES = ['downtown', 'midland', 'richmond-hill', 'finch'];   // 발주·재고는 2호점도 봐요 (스케줄·캐시는 1·3·4만)
 export const LONG_OUT_DAYS = 4, STALE_COUNT_DAYS = 4, MISSED_ORDER_DAYS = 7, PEOPLE_DAYS = 14;
@@ -137,5 +137,27 @@ export function headline({orders, cash, nowMin = ORDER_DUE_MIN, attendanceRows, 
   if (factory) out.push({key: 'factory', level: 'amber', n: factory});
   if (notRec) out.push({key: 'receive', level: 'amber', n: notRec});
   if (pendingAccounts) out.push({key: 'accounts', level: 'amber', n: pendingAccounts});
+  return out;
+}
+
+// ── 매장별 케이크 재고 · 평균 판매량 ──
+// 케이크: 디저트 중 이름·소분류에 케이크/티라미수 (예약 케이크 제외). 판매량은 Clover에 연결된 품목의 최근 14일 (서버 kream_sales_minimums).
+export function isCake(p) {
+  const n = String(p?.name_ko || ''), g = String(p?.subgroup || ''), c = String(p?.category || '');
+  if (c !== '디저트' || p?.archived || p?.active === false || n.replace(/\s/g, '').includes('예약케이크')) return false;
+  return /케이크|케익|티라미수/.test(g + ' ' + n);
+}
+export function cakeBoard({catalog = [], stock = [], sales = {}, stores = []}) {
+  const cakes = catalog.filter(isCake);
+  const out = {};
+  for (const st of stores) {
+    const s = sales[st] || [];
+    out[st] = cakes.map(p => {
+      const row = stock.find(r => r.store_id === st && r.product_id === p.id), sold = s.find(r => r.product_id === p.id);
+      const onHand = row?.on_hand == null ? null : Number(row.on_hand), avg = sold ? Number(sold.daily_avg) : null;
+      return {id: p.id, name: p.name_ko, group: p.subgroup || '', onHand, counted: row?.physical_count_at || null, avg, sameDay: sold ? Number(sold.same_day_avg) : null, days: onHand != null && avg > 0 ? Math.round(onHand / avg * 10) / 10 : null};
+    }).filter(r => r.onHand != null || r.avg != null)
+      .sort((a, b) => (a.days ?? 99) - (b.days ?? 99) || String(a.group).localeCompare(String(b.group)) || String(a.name).localeCompare(String(b.name)));
+  }
   return out;
 }

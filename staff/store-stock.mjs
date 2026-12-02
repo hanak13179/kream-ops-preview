@@ -1,4 +1,4 @@
-import {withSheetRule,sheetRecommendationLabel} from './sheet-recommendations.mjs?v=20261122-game-fixed';
+import {withSheetRule,sheetRecommendationLabel} from './sheet-recommendations.mjs?v=20261201-sales';
 import {stockDisplayFactor,stockDisplay,stockInput} from './stock-units.mjs?v=20261122-cookie-pieces';
 import {halfBoxCount,unitLabel,quantityLabel,boxAmount} from './packing.mjs?v=20261122-cookie-pieces';
 import {recommendation} from './replenishment.mjs?v=20261102-drag';

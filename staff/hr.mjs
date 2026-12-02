@@ -2,10 +2,10 @@
 // 맨 위: 지금 해야 할 것 (발주 안 함 · 캐시 카운트 안 함 · 퇴근 안 찍음 · 미출근)
 // 사람: 지각·미출근, 스케줄 문제 / 재고: 지점별 품절, 오래 품절, 오래 안 센 재고, 발주 누락, 입고확인 안 함 / 공장: 완제품 재고 없음, 원재료 부족
 // 직원 관리: 초대 링크, 가입·근무지 요청 승인, 매장 지정 (Sora의 accounts 화면을 그대로 써요) / 🔔 알림 설정
-import {TEAM_STORES, STORE_COLORS, today, addDays, fmtDate, fmtRange, fmtTime, localParts} from './team-logic.mjs?v=20261125-pr789';
-import {teamBackend} from './team-data.mjs?v=20261125-private-sheet';
+import {TEAM_STORES, STORE_COLORS, today, addDays, fmtDate, fmtRange, fmtTime, localParts} from './team-logic.mjs?v=20261201-pref';
+import {teamBackend} from './team-data.mjs?v=20261201-pref';
 import {readAllRows} from './read-rows.mjs';
-import {carriedSet, ORDER_DUE_MIN, CASH_DUE_MIN, orderStatus, missedOrders, soldOut, longSoldOut, staleCounts, factoryOut, lowMaterials, notReceived, attendance, openPunches, scheduleProblems, headline, ORDER_STORES, LONG_OUT_DAYS, STALE_COUNT_DAYS, MISSED_ORDER_DAYS, PEOPLE_DAYS} from './hr-logic.mjs?v=20261125-pr789';
+import {cakeBoard, carriedSet, ORDER_DUE_MIN, CASH_DUE_MIN, orderStatus, missedOrders, soldOut, longSoldOut, staleCounts, factoryOut, lowMaterials, notReceived, attendance, openPunches, scheduleProblems, headline, ORDER_STORES, LONG_OUT_DAYS, STALE_COUNT_DAYS, MISSED_ORDER_DAYS, PEOPLE_DAYS} from './hr-logic.mjs?v=20261201-cakes';
 import {renderAccounts} from './accounts.mjs?v=20261124-account-folders';
 import {pushState, enablePush, disablePush, PUSH_TOPICS} from './push.mjs?v=20261125-live-push';
 
@@ -33,7 +33,7 @@ function style() {
 .hr-card .body{padding:0 14px 14px}
 .hr-n{min-width:26px;padding:2px 8px;border-radius:999px;font-size:13px;text-align:center;background:#efe9da}
 .hr-n.red{background:#c0392b;color:#fff}.hr-n.amber{background:#f6c343;color:#4a3500}.hr-n.ok{background:#e3f1dc;color:#2d5a1f}
-.hr-store{border-radius:12px;padding:8px 10px;margin:6px 0}
+.hr-store{border-radius:12px;padding:8px 10px;margin:6px 0}.hr-cakes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}.hr-cake{background:#fff;border-radius:16px;padding:10px;box-shadow:0 1px 3px #0001;border:2px solid #f3e7d3;min-width:0}.hr-cake.low{border-color:#f5a3a3;background:#fff6f6}.hr-cake.mid{border-color:#f6c98a;background:#fffaf1}.hr-cake.ok{border-color:#b9dfb0}.hr-cake-top{display:flex;gap:6px;align-items:center}.hr-cake-emoji{font-size:24px;line-height:1}.hr-cake-name{font-weight:700;font-size:13px;line-height:1.25;overflow-wrap:anywhere}.hr-cake-nums{display:flex;justify-content:space-around;margin:8px 0 6px;text-align:center}.hr-cake-nums b{display:block;font-size:22px;line-height:1.1}.hr-cake-nums small{color:#8a8478;font-size:11px}.hr-cake-bar{height:8px;border-radius:99px;background:#f1ece2;overflow:hidden}.hr-cake-bar i{display:block;height:100%;border-radius:99px;background:#9bd18c}.hr-cake.low .hr-cake-bar i{background:#ef6b6b}.hr-cake.mid .hr-cake-bar i{background:#f2a541}.hr-cake.none .hr-cake-bar i{background:transparent}.hr-cake-left{font-size:12px;margin-top:5px;color:#5b564c;text-align:center}.hr-cake.low .hr-cake-left{color:#c43d3d;font-weight:700}
 .hr-store b{display:block;margin-bottom:4px}
 .hr-row{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #efe9da;padding:7px 0;font-size:14px}
 .hr-row:first-child{border-top:0}
@@ -76,6 +76,9 @@ export async function renderHR(host, c) {
       Promise.all(teamStores.map(st => (c.cashSaved ? c.cashSaved(st, d) : Promise.resolve(null)).then(done => ({store_id: st, done})).catch(() => ({store_id: st, done: null})))),
       teamStores.length ? teamBackend(c, teamStores).then(api => api.load({from: addDays(d, -PEOPLE_DAYS), to: addDays(d, 14)}).then(x => ({...x, mode: api.mode}))).catch(() => null) : null
     ]);
+    // 케이크 판매량: 매장마다 최근 14일 (Clover 연결 품목만, 서버 계산)
+    const salesBy = {}; let salesReady = true;
+    await Promise.all(orderStores.filter(st => st !== 'midland').map(async st => { try { const r = await db.rpc('kream_sales_minimums', {target_store: st, target_date: addDays(d, 1)}); if (r.error) { salesReady = false; salesBy[st] = []; } else salesBy[st] = r.data || []; } catch { salesReady = false; salesBy[st] = []; } }));
     // 앱이 들고 있는 발주는 지금 매장 것만이라서, 여기서 모든 매장 것을 따로 불러요
     const catalog = c.catalogAll || [], orders = ordersAll.length ? ordersAll : (c.orders || []), receipts = [...receiptsAll, ...(c.receipts || [])];
     const people = team?.people || [], carried = carriedSet({stock, rules, orders});
@@ -93,6 +96,7 @@ export async function renderHR(host, c) {
       attendance: attendance({shifts: tm.shifts, timecards: tm.timecards, people, today: d}),
       open: openPunches({timecards: tm.timecards, people}),
       schedule: scheduleProblems({stores: teamStores, shifts: tm.shifts, timeOff: tm.timeOff, swaps: tm.swaps, fixes: tm.fixes, availability: tm.availability, prefs: tm.prefs, people, today: d}),
+      cakes: cakeBoard({catalog, stock, sales: salesBy, stores: orderStores.filter(st => st !== 'midland')}), salesReady,
       pendingAccounts, teamMode: team?.mode || 'none', teamWhy: team?.why || '', people
     };
     data.nowMin = localParts(new Date()).min;
@@ -130,6 +134,18 @@ export async function renderHR(host, c) {
       return storeBox(st, l.length ? `${no.length ? `<div class="hr-names"><span class="hr-tag red">${t('품절 · 주문 안 됨', 'Out · not ordered')} ${no.length}</span> ${no.map(x => esc(x.name)).join(' · ')}</div>` : ''}${yes.length ? `<div class="hr-names" style="opacity:.7;margin-top:4px"><span class="hr-tag">${t('품절 · 오늘/내일 들어옴', 'Out · arriving')} ${yes.length}</span> ${yes.map(x => esc(x.name)).join(' · ')}</div>` : ''}` : `<span class="hr-muted">${t('품절 없음', 'Nothing sold out')}</span>`); }).join('')
       + (D.longOut.length ? `<h4 style="margin:12px 0 4px">🕒 ${t(`오래 품절 (재고 0인데 ${LONG_OUT_DAYS}일 동안 안 들어옴)`, `Long sold out (0 stock, nothing arrived in ${LONG_OUT_DAYS} days)`)}</h4>${orderStores.filter(st => D.longOut.some(x => x.store_id === st)).map(st => storeBox(st, `<div class="hr-names">${D.longOut.filter(x => x.store_id === st).map(x => esc(x.name)).join(' · ')}</div>`)).join('')}<p class="hr-muted">${t('최소수량이 0이거나 발주를 안 넣고 있는지 확인해 주세요.', 'Check if the minimum is 0 or nobody is ordering it.')}</p>` : '')
       + (Object.values(D.stale).some(l => l.length) ? `<h4 style="margin:12px 0 4px">📝 ${t(`재고를 ${STALE_COUNT_DAYS}일 넘게 안 셌어요`, `Not counted for ${STALE_COUNT_DAYS}+ days`)}</h4>${orderStores.filter(st => D.stale[st]?.length).map(st => `<div class="hr-row"><span>${esc(sn(st))}</span><span class="hr-tag amber">${D.stale[st].length}${t('개 품목', ' items')}</span></div>`).join('')}` : '');
+    // 케이크 카드: 맛 이모지 · 큰 재고 숫자 · 남은 일수 막대 (빨강 1일 미만 · 주황 2일 미만 · 초록 넉넉)
+    const cakeEmoji = n => /블루베리/.test(n) ? '🫐' : /딸기|라즈베리|베리|체리/.test(n) ? '🍓' : /망고/.test(n) ? '🥭' : /청포도|포도/.test(n) ? '🍇' : /말차|녹차|쑥/.test(n) ? '🍵' : /티라미수/.test(n) ? '☕' : /초코|초콜릿/.test(n) ? '🍫' : /홀케이크/.test(n) ? '🎂' : /요거트/.test(n) ? '🥛' : '🍰';
+    const cakeCard = r => { const lv = r.days == null ? 'none' : r.days < 1 ? 'low' : r.days < 2 ? 'mid' : 'ok', pct = r.days == null ? 0 : Math.max(6, Math.min(100, r.days / 4 * 100));
+      const word = r.days == null ? (r.avg == null ? t('판매 자료 없음', 'No sales data') : t('재고 없음', 'No stock')) : r.days < 1 ? t('오늘 모자라요!', 'Short today!') : r.days < 2 ? t('내일까지', 'Till tomorrow') : t('넉넉해요', 'Plenty');
+      return `<div class="hr-cake ${lv}"><div class="hr-cake-top"><span class="hr-cake-emoji">${cakeEmoji(r.name)}</span><span class="hr-cake-name">${esc(r.name)}</span></div>
+        <div class="hr-cake-nums"><span><b>${r.onHand == null ? '–' : Math.round(r.onHand * 10) / 10}</b><small>${t('재고', 'stock')}</small></span><span><b>${r.avg == null ? '–' : Math.round(r.avg * 10) / 10}</b><small>${t('하루 판매', 'sold/day')}</small></span></div>
+        <div class="hr-cake-bar"><i style="width:${pct}%"></i></div><div class="hr-cake-left">${r.days == null ? '' : `<b>${r.days}${t('일', 'd')}</b> · `}${word}</div></div>`; };
+    const cakeStores = Object.keys(D.cakes || {});
+    const cakeLow = cakeStores.reduce((a, st) => a + D.cakes[st].filter(r => r.days != null && r.days < 1).length, 0);
+    const cakeBody = `<p class="hr-muted">${t('🍰 지금 재고와 최근 2주 하루 평균 판매예요. 막대는 남은 일수 (재고 ÷ 하루 판매) · 🔴 오늘 모자라요 · 🟠 내일까지 · 🟢 넉넉해요. 판매는 Clover에 연결된 케이크만 나와요.', '🍰 Current stock and average daily sales (2 weeks). The bar shows days left (stock ÷ sold/day) · 🔴 short today · 🟠 till tomorrow · 🟢 plenty. Sales only for cakes linked in Clover.')}</p>`
+      + (D.salesReady ? '' : `<p class="hr-msg" style="background:#fff7d6">${t('판매량 계산이 아직 서버에 없어요 (sales-minimums.sql 적용 후 보여요). 재고만 보여줘요.', 'Sales averages are not on the server yet (after sales-minimums.sql). Showing stock only.')}</p>`)
+      + cakeStores.map(st => storeBox(st, D.cakes[st].length ? `<div class="hr-cakes">${D.cakes[st].map(cakeCard).join('')}</div>` : `<p class="hr-muted">${t('케이크 재고 기록이 없어요', 'No cake stock yet')}</p>`)).join('');
     const missedBody = D.missed.length ? orderStores.filter(st => D.missed.some(m => m.store_id === st)).map(st => storeBox(st, D.missed.filter(m => m.store_id === st).map(m => `<span class="hr-tag red">${esc(fmtDate(m.date, lang))}</span>`).join(''))).join('') + `<p class="hr-muted">${t('그날 도착한 발주가 없었던 날이에요 (쉬는 날이면 괜찮아요).', 'Days with no order arriving (fine if the store was closed).')}</p>` : `<p class="hr-muted">${t(`최근 ${MISSED_ORDER_DAYS}일 발주 누락 없어요 👍`, `No missed orders in ${MISSED_ORDER_DAYS} days 👍`)}</p>`;
     const recBody = D.notRec.length ? D.notRec.map(o => `<div class="hr-row"><span>${esc(sn(o.store_id))}</span><span class="hr-tag amber">${esc(fmtDate(o.date, lang))} ${t('도착분', 'delivery')}</span></div>`).join('') + `<p class="hr-muted">${t('공장이 보냈는데 매장에서 입고확인을 안 했어요.', 'Factory sent it but the store has not confirmed receiving.')}</p>` : `<p class="hr-muted">${t('모두 입고확인 했어요 👍', 'All received 👍')}</p>`;
     const facBody = !factorySide ? `<p class="hr-muted">${t('공장 매니저·운영진만 봐요.', 'Factory managers and owners only.')}</p>` :
@@ -152,6 +168,7 @@ export async function renderHR(host, c) {
       ${sec('people', '⏰ ' + t(`지각·미출근 (최근 ${PEOPLE_DAYS}일)`, `Late & no-show (${PEOPLE_DAYS} days)`), D.attendance.length, 'red', ppl)}
       ${sec('schedule', '📅 ' + t('스케줄 문제', 'Schedule issues'), schedCount, 'amber', schedBody || `<p class="hr-muted">${t('문제 없어요 👍', 'No issues 👍')}</p>`)}
       ${sec('sold', '🔴 ' + t('지점별 품절', 'Sold out by store'), soldCount, 'amber', soldBody)}
+      ${sec('cakes', '🍰 ' + t('매장별 케이크 재고 · 평균 판매량', 'Cake stock & average sales by store'), cakeLow, 'amber', cakeBody)}
       ${sec('missed', '🧾 ' + t(`발주 누락 (최근 ${MISSED_ORDER_DAYS}일)`, `Missed orders (${MISSED_ORDER_DAYS} days)`), D.missed.length, 'amber', missedBody)}
       ${sec('receive', '📦 ' + t('입고확인 안 함', 'Not received'), D.notRec.length, 'amber', recBody)}
       ${sec('factory', '🏭 ' + t('공장 재고 없음', 'Factory out of stock'), factorySide ? D.factory.length + D.materials.length : 0, 'amber', facBody)}
