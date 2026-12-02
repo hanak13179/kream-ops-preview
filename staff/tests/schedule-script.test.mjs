@@ -57,3 +57,16 @@ test('replacing a weekly block never deletes source rows before writing',()=>{
  c.writeBlock(sh,'# 2026-11-23 downtown',[['# 2026-11-23 downtown','header'],['','new']],[]);
  assert.equal(written.length,4);assert.equal(written[1][1],'new');assert.equal(written[3][0],'');
 });
+test('가능 시간 탭: 매장별 덩어리, 색 칸, 안 적은 사람은 아래·흐리게',()=>{
+ const {c}=script();
+ const rows=[{user_id:'b',name:'정우',stores:['downtown','finch'],days:[null,null,null,null,null,null,null],prefs:null},
+  {user_id:'a',name:'민지연',stores:['finch'],days:[{kind:'none'},{kind:'range',start_min:600,end_min:960},null,null,null,null,{kind:'all'}],prefs:{desired_hours:20,max_hours:null,want_max:false,note:'school'}}];
+ const t=c.availabilityTable(rows,'2026-12-01 16:40'),flat=JSON.parse(JSON.stringify(t.out));
+ const fin=flat.findIndex(r=>String(r[0]).startsWith('4호점'));
+ assert.match(flat[fin][0],/2명 · 안 적음 1/);
+ assert.equal(flat[fin+2][0],'민지연');                 // 적은 사람 먼저
+ assert.deepEqual(flat[fin+2].slice(1,10),['✗','10-16','','','','','✓','20/40h','school']);
+ assert.equal(flat[fin+3][0],'정우 ⇄');      // 안 적은 사람은 아래
+ assert.equal(t.cells.find(x=>x.row===fin+2&&x.col===1).bg,'#f8d7da');
+ assert.ok(t.styles.some(s=>s.row===fin+3&&s.italic));
+});
