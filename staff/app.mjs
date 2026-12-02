@@ -50,7 +50,7 @@ import {stockFields,bindStock,hasStockEdits,stockNumbers} from './store-stock.mj
 import {renderDispatch} from './dispatch.mjs?v=20261130-sourdough-ambient';
 import {renderProduction} from './production.mjs?v=20261119-memo-items';
 import {renderCashCount} from './cash-count.mjs?v=20261201-pr12-reviewed';
-import {renderTeam} from './team.mjs?v=20261201-pref';
+import {renderTeam} from './team.mjs?v=20261202-kitchen';
 import {renderHR,canUseHR} from './hr.mjs?v=20261201-pr12-reviewed';
 import {renderWaste,todayToronto} from './waste.mjs?v=20261102-whole-quantity';
 import {navigationGroups,orderedPages,previewRoles,visiblePages,canPreview,isFactoryRole,scopePreview} from './access.mjs?v=20261201-midland-approvals-v2';
