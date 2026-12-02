@@ -103,6 +103,13 @@ export async function renderTeam(host, c) {
   const tags = arr => arr.join('');
   const issueText = {timeoff: t('🌴 휴가', '🌴 Time off'), unavailable: t('✗ 안 되는 시간', '✗ Unavailable'), overlap: t('⧉ 겹침', '⧉ Overlap'), overmax: t('⏱ 시간 초과', '⏱ Over max hours')};
   const flagText = {open: t('퇴근 안 함', 'No clock-out'), late: t('늦음', 'Late'), unscheduled: t('스케줄 없음', 'Unscheduled'), far: t('위치 밖', 'Outside'), edited: t('수정됨', 'Edited'), nobreak: t('5시간+ 휴식 없음', '5h+ no break')};
+  // 빠른 고치기: 바꾸기 전 모습을 기억해 두고 (되돌리기), 게시된 근무면 시트도 같이 맞춰요
+  function quickSave(rows, label, created = false) {
+    const pick = r => ({id: r.id, date: r.date, start_min: r.start_min, end_min: r.end_min, user_id: r.user_id || null, position: r.position || '', note: r.note || '', published: !!r.published});
+    const store = S.buildStore, before = created ? [] : rows.map(r => D().shifts.find(x => x.id === r.id)).filter(Boolean).map(pick);
+    S.undo = {store, rows: before, deleteIds: created ? rows.map(r => r.id) : [], label};
+    run(async () => { await api.saveShifts(store, rows.map(pick)); return rows.some(r => r.published) ? sheet('syncWeek', S.week, {stores: [store]}) : ''; }, extra => t('바꿨어요', 'Changed') + (extra || ''));
+  }
   async function run(fn, okMsg) {
     if (S.busy) return; S.busy = true; S.msg = ''; draw();
     try { const r = await fn(); await reload(); S.busy = false; if (okMsg) say(typeof okMsg === 'function' ? okMsg(r) : okMsg); else draw(); }
@@ -241,10 +248,23 @@ export async function renderTeam(host, c) {
     if (pw) tg.push(`<span class="tm-tag">${pw.status === 'open' ? '🛒 ' + t('마켓에 올림', 'On the market') : '🔁 ' + t('교환 대기', 'Swap pending')}</span>`);
     const canSwap = !build && s.user_id === me && s.date >= today() && s.published && !pw && st.status !== 'working';
     if (build) shiftIssues(s, {shifts: D().shifts, availabilityRows: D().availability, timeOff: D().timeOff, prefs: D().prefs}).forEach(i => tg.push(`<span class="tm-tag issue">${issueText[i]}</span>`));
-    return `<div class="tm-shift ${s.user_id === me ? 'mine' : ''} ${s.published ? '' : 'draft'}" style="background:${col.bg};border-left:5px solid ${col.line}" data-act="${build ? 'editShift' : 'shift'}" data-id="${esc(s.id)}">
+    const picking = build && S.swapPick === s.id;
+    return `<div class="tm-shift ${s.user_id === me ? 'mine' : ''} ${s.published ? '' : 'draft'}" style="background:${col.bg};border-left:5px solid ${col.line};${picking ? 'outline:3px solid #f59e0b;outline-offset:2px;' : ''}${build ? 'flex-wrap:wrap;' : ''}" ${build ? '' : `data-act="shift"`} data-id="${esc(s.id)}">
       <div><div><b>${esc(fmtRange(s.start_min, s.end_min, lang))}</b> · <span class="who">${esc(pendingSheetName ? s.note.slice('시트 이름 확인:'.length).trim() : nameOf(s.user_id))}</span></div>
       <small>${esc(storeLabel(s.store_id, lang))}${s.position ? ' · ' + esc(s.position) : ''} · ${shiftHours(s)}h${s.note ? ' · ' + esc(s.note) : ''}</small><div>${tags(tg)}</div></div>
-      ${canSwap ? `<button class="tm-btn small" style="flex:0 0 auto;background:#fff;color:#3b382f;border:1px solid ${col.line}" data-act="shift" data-id="${esc(s.id)}">🔁 ${t('교환하기', 'Swap')}</button>` : ''}</div>`;
+      ${canSwap ? `<button class="tm-btn small" style="flex:0 0 auto;background:#fff;color:#3b382f;border:1px solid ${col.line}" data-act="shift" data-id="${esc(s.id)}">🔁 ${t('교환하기', 'Swap')}</button>` : ''}${build ? quickBar(s) : ''}</div>`;
+  }
+  // 스케줄 짜기: 근무마다 바로 사람 바꾸기 · 두 근무 맞바꾸기 · 30분 당기기/미루기 · 복사 · 고치기 (전부 한 번에 되돌리기 가능)
+  function quickBar(s) {
+    const dates = weekDates(S.week), ppl = storePeople(s.store_id);
+    const hoursOf = id => D().shifts.filter(x => x.user_id === id && x.id !== s.id && x.date >= S.week && x.date <= dates[6]).reduce((a, x) => a + shiftHours(x), 0);
+    const mark = p => onTimeOff(D().timeOff, p.id, s.date) ? '🌴' : availability(D().availability, p.id, s.date, s.start_min, s.end_min) === 'no' ? '✗' : '✓';
+    const sorted = ppl.slice().sort((a, b) => (mark(a) === '✓' ? 0 : 1) - (mark(b) === '✓' ? 0 : 1) || hoursOf(a.id) - hoursOf(b.id));
+    const btn = (act, label, title) => `<button class="tm-btn alt small" style="padding:6px 9px;min-width:0" data-act="${act}" data-id="${esc(s.id)}" title="${esc(title)}">${label}</button>`;
+    return `<div class="tm-quick" style="flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px">
+      <select data-quick="user" data-id="${esc(s.id)}" style="flex:1 1 150px;min-width:0;padding:7px;border-radius:10px" ${S.busy ? 'disabled' : ''}><option value="">— ${t('빈 근무', 'Open shift')} —</option>${sorted.map(p => `<option value="${esc(p.id)}" ${s.user_id === p.id ? 'selected' : ''}>${mark(p)} ${esc(p.name)} · ${Math.round(hoursOf(p.id) * 10) / 10}h</option>`).join('')}</select>
+      ${btn('swapPick', S.swapPick === s.id ? '✋ ' + t('취소', 'Cancel') : '⇄', t('다른 근무와 사람 맞바꾸기', 'Swap people with another shift'))}${btn('nudgeEarly', '−30', t('30분 일찍', '30 min earlier'))}${btn('nudgeLate', '+30', t('30분 늦게', '30 min later'))}${btn('dupShift', '⧉', t('같은 근무 하나 더', 'Duplicate'))}${btn('editShift', '✏️', t('자세히 고치기', 'Edit details'))}
+    </div>`;
   }
   function legendHtml(only) {
     return `<div class="tm-legend">${(only || stores).map(s => `<span><i style="background:${colorOf(s).bg};border:1px solid ${colorOf(s).line}"></i>${esc(storeLabel(s, lang))}</span>`).join('')}<span>⚠ ${t('늦음', 'late')}</span><span>✗ ${t('안 옴', 'no-show')}</span></div>`;
@@ -321,6 +341,9 @@ export async function renderTeam(host, c) {
       </div>
       <button class="tm-btn" style="width:100%;margin-top:8px;background:#2e7d32" data-act="publish" ${drafts && !S.busy ? '' : 'disabled'}>📤 ${t(`게시하기 · 직원에게 보여요 (${drafts}개)`, `Publish · staff can see it (${drafts})`)}</button>
       <p class="tm-muted">${needs.length ? t(`자동 채우기는 ⚙ 설정의 ‘필요 인원’(${needs.length}줄)대로 채워요. 가능 시간·휴가·주 최대 시간·다른 매장 근무를 지키고, 각자 원하는 시간을 참고해서 공평하게 나눠요 (💪 최대한 많이 원하는 사람은 더 받아요).`, `Auto-fill uses ‘Staffing needs’ in ⚙ Settings (${needs.length} rows). It respects availability, time off, max hours and other-store shifts, and spreads hours evenly.`) : t('⚙ 설정에서 ‘필요 인원’을 먼저 정해 주세요.', 'Set ‘Staffing needs’ in ⚙ Settings first.')}</p>
+      <div style="margin:10px 0;padding:10px 12px;border-radius:12px;background:#f7f3ea;font-size:14px">🧩 ${t('근무마다 이름을 바로 바꿀 수 있어요 (✓ 가능한 사람이 위, 이번 주 시간 적은 순). ⇄ 를 두 근무에 차례로 누르면 사람을 맞바꿔요. −30/+30 은 시간 이동, ⧉ 는 복사예요.', 'Change the person right on each shift (✓ available first, fewest hours first). Tap ⇄ on two shifts to swap people. −30/+30 moves the time, ⧉ duplicates.')}</div>
+      ${S.swapPick ? `<div style="position:sticky;top:0;z-index:5;margin:8px 0;padding:10px 12px;border-radius:12px;background:#fef3c7;border:2px solid #f59e0b;font-weight:700">⇄ ${t('맞바꿀 다른 근무의 ⇄ 를 눌러 주세요', 'Tap ⇄ on the other shift to swap')} <button class="tm-btn alt small" data-act="swapPick" data-id="${esc(S.swapPick)}">${t('취소', 'Cancel')}</button></div>` : ''}
+      ${S.undo ? `<button class="tm-btn alt" style="width:100%;margin:6px 0" data-act="undoQuick" ${S.busy ? 'disabled' : ''}>↩ ${t('방금 바꾼 것 되돌리기', 'Undo last change')} · ${esc(S.undo.label)}</button>` : ''}
       ${editHtml()}
       ${dates.map(d => {
         const list = wk.filter(s => s.date === d).sort((a, b) => a.start_min - b.start_min);
@@ -545,6 +568,7 @@ export async function renderTeam(host, c) {
   const editFromShift = s => ({id: s.id, date: s.date, start_min: s.start_min, end_min: s.end_min, user_id: s.user_id || '', position: s.position || '', note: s.note || '', published: s.published});
   host.onchange = ev => {
     const el = ev.target, d = el.dataset;
+    if (d.quick === 'user') { const sh = D().shifts.find(x => x.id === d.id); if (sh) quickSave([{...sh, user_id: el.value || null}], t('사람 바꾸기', 'Change person')); return; }
     if (d.in) {
       if (d.in === 'clockStore') S.clockStore = el.value;
       if (d.in === 'buildStore') { S.buildStore = el.value; S.edit = null; }
@@ -665,6 +689,19 @@ export async function renderTeam(host, c) {
     if (act === 'addShift') { const d = b.dataset.d || S.week; S.edit = {id: null, date: d, start_min: 600, end_min: 960, user_id: '', position: '', note: '', published: false}; draw(); host.querySelector('.tm-edit')?.scrollIntoView({block: 'center'}); return; }
     if (act === 'editShift') { const s = D().shifts.find(x => x.id === id); if (s) { S.edit = editFromShift(s); draw(); host.querySelector('.tm-edit')?.scrollIntoView({block: 'center'}); } return; }
     if (act === 'cancelEdit') { S.edit = null; draw(); return; }
+    if (act === 'swapPick') {
+      if (!S.swapPick || S.swapPick === id) { S.swapPick = S.swapPick === id ? null : id; draw(); return; }
+      const a = D().shifts.find(x => x.id === S.swapPick), c = D().shifts.find(x => x.id === id); S.swapPick = null;
+      if (!a || !c) { draw(); return; }
+      quickSave([{...a, user_id: c.user_id || null}, {...c, user_id: a.user_id || null}], t('맞바꾸기', 'Swap')); return;
+    }
+    if (act === 'nudgeEarly' || act === 'nudgeLate') {
+      const sh = D().shifts.find(x => x.id === id); if (!sh) return; const d = act === 'nudgeEarly' ? -30 : 30;
+      if (sh.start_min + d < 0 || sh.end_min + d > 1440) return;
+      quickSave([{...sh, start_min: sh.start_min + d, end_min: sh.end_min + d}], t('시간 옮기기', 'Move time')); return;
+    }
+    if (act === 'dupShift') { const sh = D().shifts.find(x => x.id === id); if (!sh) return; quickSave([{...sh, id: newId(), user_id: null, published: false}], t('복사', 'Duplicate'), true); return; }
+    if (act === 'undoQuick') { const u = S.undo; if (!u) return; S.undo = null; run(async () => { await api.saveShifts(u.store, u.rows, u.deleteIds); return u.rows.some(r => r.published) ? sheet('syncWeek', S.week, {stores: [u.store]}) : ''; }, extra => t('되돌렸어요', 'Undone') + (extra || '')); return; }
     if (act === 'saveShift') {
       const e = S.edit; e.position = val('[data-ed="position"]'); e.note = val('[data-ed="note"]');
       if (!(e.end_min > e.start_min)) { say(t('끝나는 시간이 시작보다 늦어야 해요', 'End time must be after start time'), true); return; }
