@@ -5,7 +5,7 @@
 import {TEAM_STORES, STORE_COLORS, today, addDays, fmtDate, fmtRange, fmtTime, localParts} from './team-logic.mjs?v=20261201-pref';
 import {teamBackend} from './team-data.mjs?v=20261201-pref';
 import {readAllRows} from './read-rows.mjs';
-import {cakeBoard, carriedSet, ORDER_DUE_MIN, CASH_DUE_MIN, orderStatus, missedOrders, soldOut, longSoldOut, staleCounts, factoryOut, lowMaterials, notReceived, attendance, openPunches, scheduleProblems, headline, ORDER_STORES, LONG_OUT_DAYS, STALE_COUNT_DAYS, MISSED_ORDER_DAYS, PEOPLE_DAYS} from './hr-logic.mjs?v=20261201-cakes';
+import {cakeBoard, carriedSet, ORDER_DUE_MIN, CASH_DUE_MIN, orderStatus, missedOrders, soldOut, longSoldOut, staleCounts, factoryOut, lowMaterials, notReceived, attendance, openPunches, scheduleProblems, headline, ORDER_STORES, LONG_OUT_DAYS, STALE_COUNT_DAYS, MISSED_ORDER_DAYS, PEOPLE_DAYS} from './hr-logic.mjs?v=20261201-pr12-reviewed';
 import {renderAccounts} from './accounts.mjs?v=20261124-account-folders';
 import {pushState, enablePush, disablePush, PUSH_TOPICS} from './push.mjs?v=20261125-live-push';
 
@@ -138,13 +138,13 @@ export async function renderHR(host, c) {
     const cakeEmoji = n => /블루베리/.test(n) ? '🫐' : /딸기|라즈베리|베리|체리/.test(n) ? '🍓' : /망고/.test(n) ? '🥭' : /청포도|포도/.test(n) ? '🍇' : /말차|녹차|쑥/.test(n) ? '🍵' : /티라미수/.test(n) ? '☕' : /초코|초콜릿/.test(n) ? '🍫' : /홀케이크/.test(n) ? '🎂' : /요거트/.test(n) ? '🥛' : '🍰';
     const cakeCard = r => { const lv = r.days == null ? 'none' : r.days < 1 ? 'low' : r.days < 2 ? 'mid' : 'ok', pct = r.days == null ? 0 : Math.max(6, Math.min(100, r.days / 4 * 100));
       const word = r.days == null ? (r.avg == null ? t('판매 자료 없음', 'No sales data') : t('재고 없음', 'No stock')) : r.days < 1 ? t('오늘 모자라요!', 'Short today!') : r.days < 2 ? t('내일까지', 'Till tomorrow') : t('넉넉해요', 'Plenty');
-      return `<div class="hr-cake ${lv}"><div class="hr-cake-top"><span class="hr-cake-emoji">${cakeEmoji(r.name)}</span><span class="hr-cake-name">${esc(r.name)}</span></div>
-        <div class="hr-cake-nums"><span><b>${r.onHand == null ? '–' : Math.round(r.onHand * 10) / 10}</b><small>${t('재고', 'stock')}</small></span><span><b>${r.avg == null ? '–' : Math.round(r.avg * 10) / 10}</b><small>${t('하루 판매', 'sold/day')}</small></span></div>
+      return `<div class="hr-cake ${lv}"><div class="hr-cake-top"><span class="hr-cake-emoji">${cakeEmoji(r.name)}</span><span class="hr-cake-name">${esc(lang==='en'?r.nameEn:r.name)}</span></div>
+        <div class="hr-cake-nums"><span><b>${r.onHand == null ? '–' : Math.round(r.onHand * 10) / 10}</b><small>${t('재고', 'stock')} ${esc(r.unit==='pcs'?t('개','pcs'):r.unit)}</small></span><span><b>${r.avg == null ? '–' : Math.round(r.avg * 10) / 10}</b><small>${t('하루 판매', 'sold/day')}</small></span></div>
         <div class="hr-cake-bar"><i style="width:${pct}%"></i></div><div class="hr-cake-left">${r.days == null ? '' : `<b>${r.days}${t('일', 'd')}</b> · `}${word}</div></div>`; };
     const cakeStores = Object.keys(D.cakes || {});
     const cakeLow = cakeStores.reduce((a, st) => a + D.cakes[st].filter(r => r.days != null && r.days < 1).length, 0);
     const cakeBody = `<p class="hr-muted">${t('🍰 지금 재고와 최근 2주 하루 평균 판매예요. 막대는 남은 일수 (재고 ÷ 하루 판매) · 🔴 오늘 모자라요 · 🟠 내일까지 · 🟢 넉넉해요. 판매는 Clover에 연결된 케이크만 나와요.', '🍰 Current stock and average daily sales (2 weeks). The bar shows days left (stock ÷ sold/day) · 🔴 short today · 🟠 till tomorrow · 🟢 plenty. Sales only for cakes linked in Clover.')}</p>`
-      + (D.salesReady ? '' : `<p class="hr-msg" style="background:#fff7d6">${t('판매량 계산이 아직 서버에 없어요 (sales-minimums.sql 적용 후 보여요). 재고만 보여줘요.', 'Sales averages are not on the server yet (after sales-minimums.sql). Showing stock only.')}</p>`)
+      + (D.salesReady ? '' : `<p class="hr-msg" style="background:#fff7d6">${t('판매 자료를 불러오지 못했어요. 새로고침해 주세요. 지금은 재고만 표시해요.', 'Sales data could not be loaded. Refresh to try again. Showing stock only.')}</p>`)
       + cakeStores.map(st => storeBox(st, D.cakes[st].length ? `<div class="hr-cakes">${D.cakes[st].map(cakeCard).join('')}</div>` : `<p class="hr-muted">${t('케이크 재고 기록이 없어요', 'No cake stock yet')}</p>`)).join('');
     const missedBody = D.missed.length ? orderStores.filter(st => D.missed.some(m => m.store_id === st)).map(st => storeBox(st, D.missed.filter(m => m.store_id === st).map(m => `<span class="hr-tag red">${esc(fmtDate(m.date, lang))}</span>`).join(''))).join('') + `<p class="hr-muted">${t('그날 도착한 발주가 없었던 날이에요 (쉬는 날이면 괜찮아요).', 'Days with no order arriving (fine if the store was closed).')}</p>` : `<p class="hr-muted">${t(`최근 ${MISSED_ORDER_DAYS}일 발주 누락 없어요 👍`, `No missed orders in ${MISSED_ORDER_DAYS} days 👍`)}</p>`;
     const recBody = D.notRec.length ? D.notRec.map(o => `<div class="hr-row"><span>${esc(sn(o.store_id))}</span><span class="hr-tag amber">${esc(fmtDate(o.date, lang))} ${t('도착분', 'delivery')}</span></div>`).join('') + `<p class="hr-muted">${t('공장이 보냈는데 매장에서 입고확인을 안 했어요.', 'Factory sent it but the store has not confirmed receiving.')}</p>` : `<p class="hr-muted">${t('모두 입고확인 했어요 👍', 'All received 👍')}</p>`;

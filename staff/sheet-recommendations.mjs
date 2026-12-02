@@ -3,9 +3,9 @@
 export function withSheetRule(rule,entry,count,sales){
  const auto=sales?.base!=null&&Number.isFinite(Number(sales.base))?{...rule,weekday_base:Number(sales.base),weekend_base:null,weekend_days:rule?.weekend_days||[5,6,0],sales_auto:true,sales_avg:sales.daily_avg}:null;
  if(rule?.weekday_base!=null||rule?.weekend_base!=null)return rule;
- if(!entry||entry.match_status==='availability')return count?.minimum==null&&auto?auto:rule;
  if(count?.minimum!=null)return {...rule,weekday_base:Number(count.minimum),weekend_base:null,weekend_days:rule?.weekend_days||[5,6,0]};
  if(auto)return auto;
+ if(!entry||entry.match_status==='availability')return rule;
  if(!entry||entry.match_status!=='ready'||entry.order_quantity==null)return rule;
  return {...rule,weekday_base:Number(entry.order_quantity),weekend_base:null,weekend_days:rule?.weekend_days||[5,6,0],sheet_fallback:true};
 }

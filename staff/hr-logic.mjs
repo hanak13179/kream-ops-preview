@@ -1,3 +1,4 @@
+import {stockDisplayFactor} from './stock-units.mjs?v=20261122-cookie-pieces';
 // 📊 HR Management — 화면 없이 계산만 (테스트: tests/hr-logic.test.mjs)
 // 발주·캐시·품절·공장 재고·입고확인 + 사람(지각·미출근·퇴근 안 찍음·스케줄) 문제를 한곳에 모아요.
 import {today as torontoToday, addDays, weekStart, weekDates, localParts, lateMinutes, shiftStatus, shiftIssues, tcDate, TEAM_STORES} from './team-logic.mjs?v=20261201-pref';
@@ -154,8 +155,8 @@ export function cakeBoard({catalog = [], stock = [], sales = {}, stores = []}) {
     const s = sales[st] || [];
     out[st] = cakes.map(p => {
       const row = stock.find(r => r.store_id === st && r.product_id === p.id), sold = s.find(r => r.product_id === p.id);
-      const onHand = row?.on_hand == null ? null : Number(row.on_hand), avg = sold ? Number(sold.daily_avg) : null;
-      return {id: p.id, name: p.name_ko, group: p.subgroup || '', onHand, counted: row?.physical_count_at || null, avg, sameDay: sold ? Number(sold.same_day_avg) : null, days: onHand != null && avg > 0 ? Math.round(onHand / avg * 10) / 10 : null};
+      const factor=stockDisplayFactor(p),onHand = row?.on_hand == null ? null : Number(row.on_hand)*factor, avg = sold ? Number(sold.daily_avg)*factor : null;
+      return {id: p.id, name: p.name_ko, nameEn:p.name_en||p.name_ko, unit:factor>1?'pcs':p.order_unit||'', group: p.subgroup || '', onHand, counted: row?.physical_count_at || null, avg, sameDay: sold ? Number(sold.same_day_avg)*factor : null, days: onHand != null && avg > 0 ? Math.round(onHand / avg * 10) / 10 : null};
     }).filter(r => r.onHand != null || r.avg != null)
       .sort((a, b) => (a.days ?? 99) - (b.days ?? 99) || String(a.group).localeCompare(String(b.group)) || String(a.name).localeCompare(String(b.name)));
   }

@@ -38,4 +38,24 @@ do $$begin
  if exists(select 1 from public.kream_team_availability where user_id='a8000000-0000-4000-8000-000000000001') then raise exception 'FAIL factory staff saw availability'; end if;
 end$$;
 reset role;
+
+-- New and cached clients both preserve a valid preferred store.
+select set_config('request.jwt.claim.sub','a8000000-0000-4000-8000-000000000001',true);
+set local role authenticated;
+do $$begin
+ perform public.kream_team_save_availability('[{"weekday":1,"kind":"none"}]',30,'school',20,false,'finch');
+ perform public.kream_team_save_availability('[{"weekday":1,"kind":"all"}]',30,'cached',20,false);
+ if (select preferred_store from public.kream_team_prefs where user_id=auth.uid())<>'finch' then raise exception 'FAIL cached client removed preferred store';end if;
+ begin perform public.kream_team_save_availability('[]',30,'bad store',20,false,'downtown');raise exception 'FAIL nonmember preferred store accepted';exception when invalid_parameter_value then null;end;
+end$$;
+reset role;
+-- Same manager loses visibility when the employee moves to another store.
+update public.kream_memberships set store_id='downtown' where user_id='a8000000-0000-4000-8000-000000000001';
+select set_config('request.jwt.claim.sub','a8000000-0000-4000-8000-000000000004',true);
+set local role authenticated;
+do $$begin
+ if exists(select 1 from public.kream_team_availability where user_id='a8000000-0000-4000-8000-000000000001') then raise exception 'FAIL manager sees other store';end if;
+end$$;
+reset role;
+
 rollback;

@@ -20,3 +20,14 @@ test('HR 케이크 표: 매장별 재고·평균 판매·남은 일수, 예약 �
   assert.deepEqual(b['richmond-hill'].map(r=>[r.id,r.onHand,r.avg,r.days]),[['wc',1,2,0.5],['rc',9,3,3]]);   // 빨리 떨어지는 것부터
   assert.deepEqual(b.finch,[]);
 });
+
+test('manual minimum including zero wins even without a sheet row or with availability-only recommendations',()=>{
+ for(const entry of [undefined,{match_status:'availability'}]){
+  assert.equal(withSheetRule(undefined,entry,{minimum:0},{base:9}).weekday_base,0);
+  assert.equal(withSheetRule(undefined,entry,{minimum:3},{base:9}).weekday_base,3);
+ }
+});
+test('cake cards convert ten-slice trays to pieces for both current stock and sales',()=>{
+ const r=cakeBoard({catalog:[{id:'cheesecake',name_ko:'플레인 치즈케익',name_en:'Plain Cheesecake',category:'디저트',subgroup:'치즈케이크',order_unit:'Tray'}],stock:[{store_id:'finch',product_id:'cheesecake',on_hand:.5}],sales:{finch:[{product_id:'cheesecake',daily_avg:.2,same_day_avg:.3}]},stores:['finch']}).finch[0];
+ assert.equal(r.onHand,5);assert.equal(r.avg,2);assert.equal(r.sameDay,3);assert.equal(r.days,2.5);assert.equal(r.unit,'pcs');assert.equal(r.nameEn,'Plain Cheesecake');
+});
