@@ -116,3 +116,10 @@ test('자동 스케줄: 선호 매장인 사람에게 그 매장 근무를 먼�
   const off = [{user_id: 'b', weekday: 1, kind: 'none'}];
   assert.equal(autoSchedule({store: 'finch', dates, needs, people, prefs, availabilityRows: off}).shifts[0].user_id, 'a');
 });
+test('자동 스케줄: 다른 매장(4호점 키친 포함)에 이미 근무가 있으면 같은 시간엔 안 넣어요', () => {
+  const dates = ['2026-12-07'];
+  const people = [{id: 'jin', stores: ['finch', 'richmond-hill']}];
+  const kitchen = [{id: 'k1', store_id: 'finch', date: '2026-12-07', start_min: 420, end_min: 600, position: '키친', user_id: 'jin'}];
+  const r = autoSchedule({store: 'richmond-hill', dates, needs: [{weekday: 1, start_min: 540, end_min: 900, count: 1}], people, shifts: kitchen});
+  assert.equal(r.shifts[0].user_id, null);   // 9시 근무는 7–10 키친과 겹쳐서 빈 근무로
+});
