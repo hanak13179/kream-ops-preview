@@ -54,7 +54,7 @@ import {renderTeam} from './team.mjs?v=20261201-pref';
 import {renderHR,canUseHR} from './hr.mjs?v=20261201-pr12-reviewed';
 import {renderWaste,todayToronto} from './waste.mjs?v=20261102-whole-quantity';
 import {navigationGroups,orderedPages,previewRoles,visiblePages,canPreview,isFactoryRole,scopePreview} from './access.mjs?v=20261201-midland-approvals-v2';
-import {renderReceiving,renderGuides,hasModuleEdits as hasOtherModuleEdits,clearModuleState as clearOtherModuleState} from './operations.mjs?v=20261202-early';
+import {renderReceiving,renderGuides,hasModuleEdits as hasOtherModuleEdits,clearModuleState as clearOtherModuleState} from './operations.mjs?v=20261202-early2';
 
 import {artwork,deliveryLabel,filterProducts,needsOrder,frequentIds,favoriteIds,orderReference} from './presentation.mjs?v=20261106-below-minimum';
 import {tomorrowToronto,validItems,sameBasketItems,saveSharedBasket as saveDraft,submitSharedBasket as submitDraft,aggregate} from './core.mjs?v=20261123-note-english';

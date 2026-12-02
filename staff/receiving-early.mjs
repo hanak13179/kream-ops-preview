@@ -1,6 +1,6 @@
 // 공장 출고 확정 전 입고 (1·3·4호점): 공장이 출고 준비에서 저장한 수량을 미리 보여주고,
 // 물건이 오면 "입고 시작"으로 출고를 자동 확정한 뒤 원래 입고확인 흐름으로 넘어가요. 미들랜드는 보이지 않아요.
-let timer = null, last = '';
+let timer = null, last = '', lastFetch = 0, lastRows = null, lastStore = '';
 export function groupPending(rows = []) {
   const by = new Map();
   for (const r of rows) {
@@ -13,8 +13,11 @@ export async function renderEarlyReceiving(box, c) {
   const {db, store, t, esc, say, reload} = c;
   clearTimeout(timer);
   if (!box || c.preview || !store || store === 'midland' || c.profile?.role === 'factory' && !(c.profile.store_ids || []).includes(store)) { if (box) box.innerHTML = ''; return; }
+  // 입고 화면은 자주 다시 그려져요: 5초 안이면 방금 받은 자료를 다시 써요 (서버 부담 줄이기)
   let rows = [];
-  try { const r = await db.rpc('kream_store_pending_dispatch', {target_store: store}); if (r.error) { box.innerHTML = ''; return; } rows = r.data || []; } catch { box.innerHTML = ''; return; }
+  if (lastRows && lastStore === store && Date.now() - lastFetch < 5000) rows = lastRows;
+  else { try { const r = await db.rpc('kream_store_pending_dispatch', {target_store: store}); if (r.error) { box.innerHTML = ''; return; } rows = r.data || []; } catch { box.innerHTML = ''; return; } lastRows = rows; lastStore = store; lastFetch = Date.now(); }
+  if (!box.isConnected) return;
   const key = JSON.stringify(rows);
   if (key !== last || !box.innerHTML) {
     last = key;
@@ -32,10 +35,10 @@ export async function renderEarlyReceiving(box, c) {
     box.querySelectorAll('[data-early-start]').forEach(b => b.onclick = async () => {
       if (!confirm(t('공장 수량으로 출고를 확정하고 입고를 시작할까요? 그다음 받은 수량을 하나씩 확인해요.', 'Confirm the dispatch with the factory quantities and start receiving? You will then check each received quantity.'))) return;
       b.disabled = true;
-      try { const r = await db.rpc('kream_store_start_receiving', {target_order: b.dataset.earlyStart}); if (r.error) throw r.error; last = ''; await reload(); say(t('입고를 시작했어요. 받은 수량을 확인하고 입고 완료를 눌러 주세요.', 'Receiving started. Check the quantities and complete the receipt.')); }
+      try { const r = await db.rpc('kream_store_start_receiving', {target_order: b.dataset.earlyStart}); if (r.error) throw r.error; last = ''; lastRows = null; await reload(); say(t('입고를 시작했어요. 받은 수량을 확인하고 입고 완료를 눌러 주세요.', 'Receiving started. Check the quantities and complete the receipt.')); }
       catch (e) { b.disabled = false; say(t('입고를 시작하지 못했어요. 새로고침 후 다시 눌러 주세요.', 'Could not start receiving. Refresh and try again.') + ' ' + (e?.message || ''), true); }
     });
   }
   // 공장이 수량을 고치면 10초 안에 반영
-  if (rows.length) timer = setTimeout(() => { if (box.isConnected && !document.hidden) renderEarlyReceiving(box, c); else if (box.isConnected) timer = setTimeout(() => renderEarlyReceiving(box, c), 10000); }, 10000);
+  if (rows.length) timer = setTimeout(() => { lastRows = null; if (box.isConnected && !document.hidden) renderEarlyReceiving(box, c); else if (box.isConnected) timer = setTimeout(() => renderEarlyReceiving(box, c), 10000); }, 10000);
 }
