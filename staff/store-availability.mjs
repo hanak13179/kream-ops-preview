@@ -1,3 +1,4 @@
+import {storeOrderUnit} from './store-order-units.mjs?v=20261203-midland-units';
 // Ordering visibility only. Keep the full catalog for production and history.
 export function availableForStore(product, store) {
   if(product.id==='cash-envelope'&&store==='midland')return false;
@@ -8,5 +9,5 @@ export function availableForStore(product, store) {
   return !creamBomb || store === 'midland';
 }
 export function storeCatalog(catalog, store) {
-  return catalog.filter(product => availableForStore(product, store));
+  return catalog.filter(product => availableForStore(product, store)).map(product=>({...product,order_unit:storeOrderUnit(product,store)}));
 }

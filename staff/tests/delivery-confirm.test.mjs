@@ -12,7 +12,7 @@ test('confirm continues immediately even when the browser never emits close',asy
  f.elements.find(e=>e.tag==='button'&&e.className==='primary').onclick();
  const outcome=await Promise.race([pending,new Promise(r=>setTimeout(()=>r('stuck'),30))]);
  assert.equal(outcome,true);
- assert.equal(f.elements.find(e=>e.tag==='dialog').removed,true);
+ assert.equal(f.elements.find(e=>e.className==='delivery-date-overlay').removed,true);
 });
 test('change date cancels without waiting for close and tolerates browser close errors',async()=>{
  const f=documentFixture({throwClose:true}),pending=confirmDeliveryDate('2099-01-01',{doc:f.doc});
@@ -23,4 +23,11 @@ test('repeated confirm and subsequent close settle once',async()=>{
  const f=documentFixture({emitClose:true}),pending=confirmDeliveryDate('2099-01-01',{doc:f.doc});let calls=0;pending.then(()=>calls++);
  const button=f.elements.find(e=>e.tag==='button'&&e.className==='primary');button.onclick();button.onclick();
  assert.equal(await pending,true);assert.equal(calls,1);
+});
+test('confirmation is independent of native showModal and survives cleanup errors',async()=>{
+ const f=documentFixture();const create=f.doc.createElement;
+ f.doc.createElement=tag=>{const el=create(tag);el.showModal=()=>{throw Error('Unsupported mobile dialog')};el.remove=()=>{throw Error('DOM cleanup failed')};return el;};
+ const pending=confirmDeliveryDate('2099-01-01',{doc:f.doc});
+ f.elements.find(e=>e.tag==='button'&&e.className==='primary').onclick();
+ assert.equal(await pending,true);
 });
