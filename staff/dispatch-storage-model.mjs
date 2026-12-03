@@ -30,6 +30,7 @@ export function storageZone(p,store){
 const flavors=[['블루베리','Blueberry'],['바질토마토','Basil tomato'],['다크초콜릿','Dark chocolate'],['말차마카다미아','Matcha macadamia'],['오리지널','Original'],['클래식','Classic'],['코코넛','Coconut'],['단호박','Pumpkin'],['인절미','Injeolmi'],['흑임자','Black sesame'],['플레인','Plain'],['초콜릿','Chocolate'],['초코','Chocolate'],['딸기','Strawberry'],['망고','Mango'],['오레오','Oreo'],['말차','Matcha'],['마차','Matcha'],['피칸','Pecan'],['스윗','Sweet'],['매운맛','Spicy'],['치즈','Cheese'],['청포도','Green grape'],['바닐라','Vanilla'],['쑥','Mugwort'],['밤','Chestnut']];
 export function familyInfo(p){
  const n=compact(p.name_ko),g=compact(p.subgroup);let family;
+ if(g==='크림밤'){const flavorKo=String(p.name_ko||'').replace(/\s*크림밤\s*$/,'').trim(),flavorEn=String(p.name_en||'').replace(/^(?:kream|cream)\s*bombs?\s*[·:—-]?\s*/i,'').replace(/\s*[·:—-]?\s*(?:kream|cream)\s*bombs?\s*$/i,'').trim();return {key:'kream-bombs',ko:'크림밤',en:'Kream Bombs',flavorKo:flavorKo||'크림밤',flavorEn:flavorEn||'Kream Bomb'};}
  if(g==='레어치즈케이크')family=['rare','레어 치즈케이크','Rare cheesecake'];
  else if(g==='티라미수')family=['tiramisu','티라미수','Tiramisu'];
  else if(g==='쿠키'&&!/두바이|두쫀쿠|구찌|세트/.test(n))family=['cookies','일반 쿠키','Cookies'];

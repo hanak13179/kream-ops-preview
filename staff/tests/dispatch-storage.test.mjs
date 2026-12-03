@@ -56,3 +56,17 @@ test('confirmed November 24 locations cover food, beverage and office items with
  assert.equal(storageZone({name_ko:'딸기 크림치즈',subgroup:'베이글 & 크림치즈'},'finch'),'unassigned');
  assert.equal(storageZone({name_ko:'타로 음료 베이스'},'midland'),'unassigned');
 });
+test('Midland Kream Bomb flavors share one table while source-order allocations stay separate',()=>{
+ const products=[['milk','밀크 크림밤','Milk Kream Bomb'],['custard','크림브륄레 크림밤','Crème Brûlée Kream Bomb'],['potato','감자 샐러드 크림밤','Potato Salad Kream Bomb']].map(([id,name_ko,name_en])=>({id,name_ko,name_en,category:'빵류',subgroup:'크림밤',order_unit:'EA'}));
+ const items=products.map(p=>({product_id:p.id,order_unit:'EA',quantity:2})),base={store_id:'midland',delivery_date:date,status:'submitted'};
+ const {rows}=buildStorageRows([{...base,id:'first',kream_order_items:items},{...base,id:'second',kream_order_items:[items[0]]}],products,[],date),groups=storageGroups(rows);
+ assert.equal(groups.length,1);assert.equal(groups[0].family.key,'kream-bombs');assert.equal(groups[0].rows.length,3);assert.deepEqual(groups[0].rows.map(r=>r.family.flavorKo),['밀크','크림브륄레','감자 샐러드']);assert.deepEqual(groups[0].rows.map(r=>r.family.flavorEn),['Milk','Crème Brûlée','Potato Salad']);
+ const entries=Object.fromEntries(rows.map(r=>[rowEntryKey(r,'midland'),r.id==='milk'?3:0]));assert.deepEqual(splitStorageEntries(rows,'midland',entries),{first:[{product_id:'milk',quantity:2},{product_id:'custard',quantity:0},{product_id:'potato',quantity:0}],second:[{product_id:'milk',quantity:1}]});
+});
+test('Midland compact table renders one group with flavor labels and original row check keys in both languages',async()=>{
+ const {renderStorageDispatch,clearStorageDispatch}=await import('../dispatch-storage.mjs');
+ const products=['밀크','티라미수','타로'].map((flavor,i)=>({id:'bomb-'+i,name_ko:flavor+' 크림밤',name_en:['Milk','Tiramisu','Taro'][i]+' Kream Bomb',subgroup:'크림밤',order_unit:'EA',category:'빵류'}));
+ const orders=[{id:'fixture',store_id:'midland',delivery_date:date,status:'submitted',kream_order_items:products.map(p=>({product_id:p.id,order_unit:'EA',quantity:5}))}];
+ for(const lang of ['ko','en']){clearStorageDispatch();const status={textContent:''},root={querySelectorAll:()=>[],querySelector:()=>status},host={innerHTML:'',querySelector:()=>root};renderStorageDispatch(host,{lang,t:(ko,en)=>lang==='ko'?ko:en,date,catalog:products,orders,dispatches:[],preview:true});assert.equal((host.innerHTML.match(/sd-midland-bombs/g)||[]).length,1);assert.equal((host.innerHTML.match(/data-sd-check=/g)||[]).length,3);assert.equal((host.innerHTML.match(/class="sd-flavor-total"/g)||[]).length,0);assert.match(host.innerHTML,lang==='ko'?/미드랜드 크림밤/:/Midland Kream Bombs/);assert.match(host.innerHTML,lang==='ko'?/>밀크</:/>Milk</);assert.match(host.innerHTML,/data-sd-input="0:midland"/);}
+ clearStorageDispatch();
+});

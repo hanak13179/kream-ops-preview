@@ -116,3 +116,15 @@
 
 .storage-dispatch .sd-find-unchecked{font:inherit;font-size:11px;line-height:1.2;min-height:24px;padding:3px 6px;border:1px solid #e4bea9;border-radius:5px;background:#fff4ec;color:#9e452c;white-space:normal}
 .storage-dispatch .sd-located{outline:2px solid #f4512b;outline-offset:-2px}
+
+/* Midland Kream Bomb flavors share one compact table; quantity appears once. */
+.storage-dispatch .sd-midland-bombs .sd-flavor-col{width:43%}
+.storage-dispatch .sd-midland-bombs .sd-row-action-col{width:37%}
+.storage-dispatch .sd-midland-bombs .sd-flavor-rows tbody th{text-align:left;padding-left:8px}
+.storage-dispatch .sd-midland-bombs .sd-bomb-quantity{display:inline-flex;justify-content:center;align-items:baseline;gap:3px;white-space:nowrap;max-width:100%}
+.storage-dispatch .sd-midland-bombs .sd-bomb-quantity input{width:38px;max-width:calc(100% - 15px);font-size:18px;font-weight:600;color:#bc392e}
+.storage-dispatch .sd-midland-bombs .sd-final-quantity{font-size:18px;color:#bc392e;font-weight:600}
+.storage-dispatch .sd-midland-bombs .sd-bomb-quantity small{font-size:10px}
+.storage-dispatch .sd-midland-bombs .sd-done-label{display:inline-block;margin:0 4px 0 0}
+.storage-dispatch .sd-midland-bombs .sd-flavor-rows td:last-child>.sd-actions{display:inline-flex}
+@media(max-width:400px){.storage-dispatch .sd-midland-bombs .sd-row-action-col{width:37%}.storage-dispatch .sd-midland-bombs .sd-flavor-col{width:43%}.storage-dispatch .sd-midland-bombs .sd-flavor-rows tbody th{font-size:12px}.storage-dispatch .sd-midland-bombs .sd-bomb-quantity input{width:30px}.storage-dispatch .sd-midland-bombs .sd-flavor-rows .sd-actions button{font-size:10px;padding:4px 2px}}
