@@ -1,10 +1,10 @@
 import {watchReceivingSources,stopReceivingSources,receivingSourceStores} from './receiving-sources.mjs?v=20261203-receiving-sources';
-import {receiptConfirmationCovers} from './receiving-completion.mjs?v=20261130-missing-complete';
+import {receiptConfirmationCovers} from './receiving-completion.mjs?v=20261203-admin-closure';
 import {stopWorkflows,watchWorkflow,workflowTokens,restoreWorkflowFocus,sharedStatus} from './workflow-shared.mjs?v=20261126-approved-layout';
 import {receiptInputQuantity,receiptCanComplete} from './receiving-state.mjs?v=20261125-checked';
 import {hasOrderRevisionEdits,clearOrderRevision} from './order-review.mjs?v=20261123-note-english';
 import {renderEarlyReceiving,clearEarlyReceiving} from './receiving-early.mjs?v=20261203-receiving-sources';
-import {receivingLayout} from './receiving-layout.mjs?v=20261130-receipt-dates';
+import {receivingLayout} from './receiving-layout.mjs?v=20261203-admin-closure';
 import {halfBoxCount,unitLabel,quantityLabel,displayQuantity,boxAmount} from './packing.mjs?v=20261119-memo-items';
 import {hasExternalEdits,clearExternalState} from './external-dispatch.mjs?v=20261122-pending-date';
 import {hasFinishedEdits,clearFinishedState} from './finished-stock.mjs?v=20261119-memo-items';
@@ -39,7 +39,7 @@ export function clearModuleState(){stopReceivingSources();clearEarlyReceiving();
 export function renderReceiving(host,c){
  const {orders,receipts,profile,stores,store,t,esc,act,db,reload,say}=c;
  const balance=o=>outstanding(o,receipts,c.dispatches||[],c.receivingReviews||[]);
- const list=orders.filter(o=>o.status!=='cancelled'&&o.dispatch_finalized_at),pending=list.filter(o=>balance(o).some(p=>p.receivable>0&&!p.receiptConfirmed));if(!pending.some(o=>o.id===receiptOrder)){receiptOrder=pending[0]?.id||'';receiptValues={};receiptInputs={};receiptBases={};receiptNote='';}
+ const list=orders.filter(o=>o.status!=='cancelled'&&(o.dispatch_finalized_at||o.status==='received')),pending=list.filter(o=>balance(o).some(p=>p.receivable>0&&!p.receiptConfirmed));if(!pending.some(o=>o.id===receiptOrder)){receiptOrder=pending[0]?.id||'';receiptValues={};receiptInputs={};receiptBases={};receiptNote='';}
  const order=list.find(o=>o.id===receiptOrder),rows=order?sortProductRows(balance(order),c.catalog):[],writable=profile.role!=='factory',waiting=!!receiptAttempt;
  const applyLines=lines=>{receiptValues=Object.fromEntries(lines.filter(x=>x.checked&&x.order_id===order?.id&&rows.some(p=>p.product_id===x.product_id&&p.receivable===Number(x.basis_quantity))).map(x=>[x.product_id,Number(x.quantity)]));};
  const shared=c.preview||!order?null:c.sharedWorkflow||watchWorkflow(host,{db,flow:'receiving',ids:[order.id],onChange:lines=>{if(receiptAttempt)return;applyLines(lines);restoreWorkflowFocus(host,()=>renderReceiving(host,c));},onSource:()=>c.refreshWorkflowSources?.(),onStatus:status=>{const node=host.querySelector('.workflow-live');if(node)node.textContent=sharedStatus(t,status);}});

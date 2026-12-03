@@ -1,6 +1,8 @@
 // Confirmed missing quantities close the receiving task, not the physical shortage.
 // Never add a missing quantity to stock or change dispatch-based billing.
 export function receiptConfirmationCovers(order,rows,reviews=[],dispatches=[]){
+ // Completed orders include audited historical closures without a new stock receipt.
+ if(order.status==='received')return true;
  const pending=rows.filter(p=>p.receivable>0);if(!pending.length)return true;
  const latestDispatch=Math.max(Date.parse(order.dispatch_finalized_at)||0,...dispatches.filter(d=>d.order_id===order.id).map(d=>Date.parse(d.created_at)||0));
  return reviews.some(review=>{

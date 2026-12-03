@@ -20,3 +20,15 @@ test('zero-only confirmations persist in history and paired receipts are not dup
  assert.equal(receivingHistory([],[review]).length,1);assert.equal(receivingHistory([],[review])[0].kream_receipt_items[0].quantity,0);
  assert.equal(receivingHistory([physical],[review]).length,1);assert.deepEqual(physical.kream_receipt_items,[]);
 });
+
+test('audited historical closure ends the task without manufacturing receipt quantities',()=>{
+ const closed={...order,status:'received'};
+ const rows=outstanding(closed,[],dispatched,[]);
+ assert.equal(rows[0].receiptConfirmed,true);
+ assert.equal(rows[0].received,0);
+ assert.equal(rows[0].remaining,1);
+ assert.equal(receiptConfirmationCovers({...order,status:'dispatched'},rows,[],dispatched),false);
+ const audit={...review,id:'admin',actual_items:[],expected_items:[],note:'Historical administrative closure'};
+ assert.equal(receivingHistory([],[audit])[0].note,audit.note);
+ assert.deepEqual(receivingHistory([],[audit])[0].kream_receipt_items,[]);
+});

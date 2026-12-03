@@ -1,4 +1,4 @@
-import {receivingHistory} from './receiving-completion.mjs?v=20261130-missing-complete';
+import {receivingHistory} from './receiving-completion.mjs?v=20261203-admin-closure';
 import {receivingSections,receiptNeedsReason,receiptCanComplete} from './receiving-state.mjs?v=20261125-checked';
 import {halfBoxCount,unitLabel,quantityLabel,displayQuantity} from './packing.mjs?v=20261119-memo-items';
 import {orderReference} from './presentation.mjs?v=20261103-clean-confirmation';
