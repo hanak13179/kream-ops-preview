@@ -128,3 +128,6 @@
 .storage-dispatch .sd-midland-bombs .sd-done-label{display:inline-block;margin:0 4px 0 0}
 .storage-dispatch .sd-midland-bombs .sd-flavor-rows td:last-child>.sd-actions{display:inline-flex}
 @media(max-width:400px){.storage-dispatch .sd-midland-bombs .sd-row-action-col{width:37%}.storage-dispatch .sd-midland-bombs .sd-flavor-col{width:43%}.storage-dispatch .sd-midland-bombs .sd-flavor-rows tbody th{font-size:12px}.storage-dispatch .sd-midland-bombs .sd-bomb-quantity input{width:30px}.storage-dispatch .sd-midland-bombs .sd-flavor-rows .sd-actions button{font-size:10px;padding:4px 2px}}
+
+.storage-dispatch .sd-midland-bombs .sd-item-head{justify-content:space-between;gap:6px}
+.storage-dispatch .sd-midland-bombs .sd-bomb-all{margin-left:auto;min-height:28px;padding:4px 8px;border-color:#ed522e;background:#fff7f1;color:#b63f21;font-size:11px;font-weight:650;white-space:nowrap}

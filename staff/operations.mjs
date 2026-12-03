@@ -1,8 +1,9 @@
+import {watchReceivingSources,stopReceivingSources,receivingSourceStores} from './receiving-sources.mjs?v=20261203-receiving-sources';
 import {receiptConfirmationCovers} from './receiving-completion.mjs?v=20261130-missing-complete';
 import {stopWorkflows,watchWorkflow,workflowTokens,restoreWorkflowFocus,sharedStatus} from './workflow-shared.mjs?v=20261126-approved-layout';
 import {receiptInputQuantity,receiptCanComplete} from './receiving-state.mjs?v=20261125-checked';
 import {hasOrderRevisionEdits,clearOrderRevision} from './order-review.mjs?v=20261123-note-english';
-import {renderEarlyReceiving,clearEarlyReceiving} from './receiving-early.mjs?v=20261202-early2';
+import {renderEarlyReceiving,clearEarlyReceiving} from './receiving-early.mjs?v=20261203-receiving-sources';
 import {receivingLayout} from './receiving-layout.mjs?v=20261130-receipt-dates';
 import {halfBoxCount,unitLabel,quantityLabel,displayQuantity,boxAmount} from './packing.mjs?v=20261119-memo-items';
 import {hasExternalEdits,clearExternalState} from './external-dispatch.mjs?v=20261122-pending-date';
@@ -34,7 +35,7 @@ let receiptOrder='',receiptValues={},receiptInputs={},receiptNote='',receiptAtte
 const expandedReceiptStores=new Set();
 let editing=null,guideDirty=false,guideSearch='';
 export function hasModuleEdits(){return hasOrderRevisionEdits()||hasExternalEdits()||hasFinishedEdits()||hasProductOrderEdits()||hasClassificationEdits()||hasAccountEdits()||hasSubcategoryEdits()||hasReviewEdits()||hasSettlementEdits()||hasMaterialEdits()||hasCatalogEdits()||hasDailyEdits()||hasLayoutEdits()||hasChecklistEdits()||hasProductionEdits()||hasStockEdits()||hasDispatchEdits()||hasWasteEdits()||guideDirty||!!receiptAttempt||Object.keys(receiptValues).length>0||Object.keys(receiptInputs).length>0||!!receiptNote;}
-export function clearModuleState(){clearEarlyReceiving();stopWorkflows();clearOrderRevision();clearExternalState();clearFinishedState();clearProductOrder();clearClassificationState();clearAccountState();clearSubcategoryState();clearReviewState();clearSettlementState();clearMaterialState();clearCatalogState();clearDailyState();clearLayoutState();clearChecklistState();clearProductionState();clearStockEdits();clearDispatchState();clearWasteState();receiptOrder='';receiptValues={};receiptInputs={};receiptBases={};receiptNote='';receiptAttempt=null;receiptCompleted=null;expandedReceiptStores.clear();editing=null;guideDirty=false;guideSearch='';}
+export function clearModuleState(){stopReceivingSources();clearEarlyReceiving();stopWorkflows();clearOrderRevision();clearExternalState();clearFinishedState();clearProductOrder();clearClassificationState();clearAccountState();clearSubcategoryState();clearReviewState();clearSettlementState();clearMaterialState();clearCatalogState();clearDailyState();clearLayoutState();clearChecklistState();clearProductionState();clearStockEdits();clearDispatchState();clearWasteState();receiptOrder='';receiptValues={};receiptInputs={};receiptBases={};receiptNote='';receiptAttempt=null;receiptCompleted=null;expandedReceiptStores.clear();editing=null;guideDirty=false;guideSearch='';}
 export function renderReceiving(host,c){
  const {orders,receipts,profile,stores,store,t,esc,act,db,reload,say}=c;
  const balance=o=>outstanding(o,receipts,c.dispatches||[],c.receivingReviews||[]);
@@ -48,6 +49,7 @@ export function renderReceiving(host,c){
  host.innerHTML=receivingLayout(c,{list,order,rows,writable,waiting,values:receiptValues,inputs:receiptInputs,note:receiptNote,expanded:expandedReceiptStores,completed:receiptCompleted,outstanding:(o,rs,ds)=>outstanding(o,rs,ds,c.receivingReviews||[])});
  {const early=document.createElement('div');early.id='earlyReceiving';const help=host.querySelector('.receiving-help');help?help.after(early):host.prepend(early);renderEarlyReceiving(early,c);}
  const sharedNote=document.createElement('p');sharedNote.className='workflow-live';sharedNote.setAttribute('aria-live','polite');sharedNote.textContent=sharedStatus(t,shared?.status);host.prepend(sharedNote);
+ if(!c.preview)watchReceivingSources(host,{db,stores:receivingSourceStores(c),initial:orders,onChange:()=>c.refreshWorkflowSources?.(),onStatus:status=>{host.setAttribute?.('data-receiving-sources',status);if(!order){const node=host.querySelector('.workflow-live');if(node)node.textContent=status==='offline'?t('연결을 확인해 주세요.','Check your connection.'):status==='live'?t('새 출고 목록 실시간 연결됨','New dispatches connected live'):t('새 출고 목록 자동 확인 중 · 10초 간격','Checking for new dispatches · every 10 seconds');}}});
  const reviewPanel=document.createElement('details');reviewPanel.className='panel receiving-reviews';const reviewSummary=document.createElement('summary');reviewSummary.textContent=t('입고 차이 · 본사 확인 요망','Receiving differences · head office review');reviewPanel.append(reviewSummary);const reviewHost=document.createElement('section');reviewPanel.append(reviewHost);host.append(reviewPanel);renderReceiptReviews(reviewHost,c);
  function selectReceipt(id){if(id===receiptOrder)return true;if(receiptAttempt){say(t('저장 결과를 먼저 재확인해 주세요.','Retry the pending receipt first.'),true);return false;}if(hasModuleEdits()&&!confirm(t('현재 입력을 두고 다른 발주로 이동할까요?','Leave current entries and change order?')))return false;receiptOrder=id;receiptValues={};receiptInputs={};receiptBases={};receiptNote='';renderReceiving(host,c);return true;}
  const selection=host.querySelector('#receiptOrder');if(selection)selection.onchange=e=>{if(!selectReceipt(e.target.value))e.target.value=receiptOrder;};

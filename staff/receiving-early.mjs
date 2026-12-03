@@ -39,7 +39,7 @@ export async function renderEarlyReceiving(box, c) {
     box.querySelectorAll('[data-early-start]').forEach(b => b.onclick = async () => {
       if (!await (c.confirmEarlyReceiving||confirmStart)(t)) return;
       b.disabled = true;
-      try { const r = await db.rpc('kream_store_start_receiving', {target_order: b.dataset.earlyStart}); if (r.error) throw r.error; last = ''; lastRows = null; await reload(); say(t('입고를 시작했어요. 받은 수량을 확인하고 입고 완료를 눌러 주세요.', 'Receiving started. Check the quantities and complete the receipt.')); }
+      try { const r = await db.rpc('kream_store_start_receiving', {target_order: b.dataset.earlyStart}); if (r.error) throw r.error; last = ''; lastRows = null; await reload(); c.refreshWorkflowSources?.(); say(t('입고를 시작했어요. 받은 수량을 확인하고 입고 완료를 눌러 주세요.', 'Receiving started. Check the quantities and complete the receipt.')); }
       catch (e) { b.disabled = false; say(t('입고를 시작하지 못했어요. 새로고침 후 다시 눌러 주세요.', 'Could not start receiving. Refresh and try again.') + ' ' + (e?.message || ''), true); }
     });
   }

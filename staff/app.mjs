@@ -49,14 +49,14 @@ import {renderClover} from './clover.mjs?v=20261106-all-cheesecake-trays';
 import {renderOverview} from './overview.mjs?v=20261119-garnish-sequence';
 import {stockDisplay,stockDisplayFactor,stockInput} from './stock-units.mjs?v=20261122-cookie-pieces';
 import {stockFields,bindStock,hasStockEdits,stockNumbers} from './store-stock.mjs?v=20261201-pr12-reviewed';
-import {renderDispatch} from './dispatch.mjs?v=20261203-midland-bomb-table';
+import {renderDispatch} from './dispatch.mjs?v=20261203-bomb-bulk';
 import {renderProduction} from './production.mjs?v=20261119-memo-items';
 import {renderCashCount} from './cash-count.mjs?v=20261201-pr12-reviewed';
 import {renderTeam} from './team.mjs?v=20261202-k3';
 import {renderHR,canUseHR} from './hr.mjs?v=20261202-cakefold';
 import {renderWaste,todayToronto} from './waste.mjs?v=20261102-whole-quantity';
 import {navigationGroups,orderedPages,previewRoles,visiblePages,canPreview,isFactoryRole,scopePreview} from './access.mjs?v=20261201-midland-approvals-v2';
-import {renderReceiving,renderGuides,hasModuleEdits as hasOtherModuleEdits,clearModuleState as clearOtherModuleState} from './operations.mjs?v=20261202-early2';
+import {renderReceiving,renderGuides,hasModuleEdits as hasOtherModuleEdits,clearModuleState as clearOtherModuleState} from './operations.mjs?v=20261203-receiving-sources';
 
 import {artwork,deliveryLabel,filterProducts,needsOrder,frequentIds,favoriteIds,orderReference} from './presentation.mjs?v=20261106-below-minimum';
 import {tomorrowToronto,validItems,sameBasketItems,saveSharedBasket as saveDraft,submitSharedBasket as submitDraft,aggregate} from './core.mjs?v=20261123-note-english';
@@ -139,7 +139,7 @@ function renderAuth(){
 }
 $('#myName').onclick=()=>{if(busy||isPreview())return;openMyAccount({db,profile,lang,t,esc,onSaved:({displayName,language})=>{profile={...profile,display_name:displayName};lang=language;user={...user,user_metadata:{...user.user_metadata,preferred_language:lang}};localStorage.setItem('kream-staff-language',lang);render();say(t('내 정보를 저장했어요.','Your account settings are saved.'));}});};
 let workflowSourceTimer=null;
-function refreshWorkflowSources(){clearTimeout(workflowSourceTimer);const sourcePage=page;workflowSourceTimer=setTimeout(async()=>{if(page!==sourcePage||!['dispatch','receiving'].includes(page))return;if(busy){refreshWorkflowSources();return;}try{await loadOrders();await loadModules();if(page===sourcePage)render();}catch(e){failure(e);}},250);}
+function refreshWorkflowSources(){clearTimeout(workflowSourceTimer);const sourcePage=page;workflowSourceTimer=setTimeout(async()=>{if(page!==sourcePage||!['dispatch','receiving'].includes(page))return;if(busy||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)){refreshWorkflowSources();return;}try{await loadOrders();await loadModules();if(page===sourcePage)render();}catch(e){failure(e);}},250);}
 async function run(fn){if(busy||deliveryDatePending)return;if(isPreview()){say(t('권한 미리보기에서는 저장·발주·입고 확인을 실행하지 않아요. 실제 화면으로 돌아가 주세요.','Preview mode cannot save, submit or receive. Return to the live workspace.'),true);return;}setBusy(true);try{await fn();}catch(e){failure(e);}finally{setBusy(false);}}
 function isPreview(){return canPreview(profile,previewRole);}
 function screenRole(){return isPreview()?previewRole:profile?.role==='manager'&&profile.general_manager?'general_manager':profile?.role==='factory'?accountKind(profile):profile?.role;}
