@@ -52,11 +52,11 @@ import {stockFields,bindStock,hasStockEdits,stockNumbers} from './store-stock.mj
 import {renderDispatch} from './dispatch.mjs?v=20261203-midland-bomb-table';
 import {renderProduction} from './production.mjs?v=20261119-memo-items';
 import {renderCashCount} from './cash-count.mjs?v=20261201-pr12-reviewed';
-import {renderTeam} from './team.mjs?v=20261201-pref';
-import {renderHR,canUseHR} from './hr.mjs?v=20261201-pr12-reviewed';
+import {renderTeam} from './team.mjs?v=20261202-k3';
+import {renderHR,canUseHR} from './hr.mjs?v=20261202-cakefold';
 import {renderWaste,todayToronto} from './waste.mjs?v=20261102-whole-quantity';
 import {navigationGroups,orderedPages,previewRoles,visiblePages,canPreview,isFactoryRole,scopePreview} from './access.mjs?v=20261201-midland-approvals-v2';
-import {renderReceiving,renderGuides,hasModuleEdits as hasOtherModuleEdits,clearModuleState as clearOtherModuleState} from './operations.mjs?v=20261130-receipt-dates';
+import {renderReceiving,renderGuides,hasModuleEdits as hasOtherModuleEdits,clearModuleState as clearOtherModuleState} from './operations.mjs?v=20261202-early2';
 
 import {artwork,deliveryLabel,filterProducts,needsOrder,frequentIds,favoriteIds,orderReference} from './presentation.mjs?v=20261106-below-minimum';
 import {tomorrowToronto,validItems,sameBasketItems,saveSharedBasket as saveDraft,submitSharedBasket as submitDraft,aggregate} from './core.mjs?v=20261123-note-english';

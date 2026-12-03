@@ -1,6 +1,6 @@
 // 근무·스케줄 자료: Supabase(실제) 또는 예시 모드(이 기기에만 저장).
 // 예시 모드: 권한 미리보기, 미리보기 사이트, 또는 아직 DB에 표(team-schedule.sql)가 없을 때.
-import {TEAM_STORES, today, addDays, weekStart, weekDates, autoSchedule, geoCheck, localParts, zonedToISO, DEFAULT_RADIUS, DEFAULT_NOTICE_DAYS, noticeOk} from './team-logic.mjs?v=20261201-pref';
+import {TEAM_STORES, today, addDays, weekStart, weekDates, autoSchedule, geoCheck, localParts, zonedToISO, DEFAULT_RADIUS, DEFAULT_NOTICE_DAYS, noticeOk} from './team-logic.mjs?v=20261202-k3';
 
 // 구글 시트 'Kream Ops Schedule' 연결 (apps-script/schedule-sync.gs 를 시트에 붙여 웹앱으로 배포한 주소)
 // 비어 있으면 시트 연결은 건너뛰어요. 시트는 로그인한 사람의 토큰으로 Supabase에서 직접 읽어서 써요 (가짜 자료를 못 넣어요).
@@ -21,6 +21,7 @@ export const friendlyError = (e, t) => {
     [/Already clocked in/, ['이미 출근했어요.', 'You are already clocked in.']],
     [/Not clocked in/, ['출근 기록이 없어요.', 'You are not clocked in.']],
     [/needs (\d+) days notice/, null],
+    [/Double booked|team_no_double_booking/, ['그 사람은 그 시간에 다른 근무가 있어요 (다른 매장·4호점 키친 포함). 한 사람은 같은 시간에 한 곳만 갈 수 있어요.', 'That person already has a shift at that time (another store or the Finch kitchen).']],
     [/You already work then/, ['그 시간에 이미 근무가 있어요.', 'You already work at that time.']],
     [/Swap already requested/, ['이미 교대 요청이 있어요.', 'A swap is already requested for this shift.']],
     [/Fix already requested/, ['이미 고치기 요청이 있어요.', 'A fix is already requested.']],
@@ -196,7 +197,8 @@ function supaBackend(c, stores) {
     mode: 'live', me,
     async probe() { const {error} = await db.from('kream_team_settings').select('store_id').limit(1); if (error) throw error; },
     async load({from, to}) {
-      const peopleLists = await Promise.all(stores.map(st => call('kream_team_people', {target_store: st}).then(list => list.map(p => ({...p, store: st})))));
+      const peopleStores=['owner','manager','general_manager','manager_factory'].includes(c.profile?.role)||c.profile?.store_manager||c.profile?.general_manager?TEAM_STORES:stores;
+      const peopleLists = await Promise.all(peopleStores.map(st => call('kream_team_people', {target_store: st}).then(list => list.map(p => ({...p, store: st})))));
       const people = new Map();
       for (const p of peopleLists.flat()) { const cur = people.get(p.user_id) || {id: p.user_id, name: p.display_name, role: p.role, stores: []}; cur.stores.push(p.store); people.set(p.user_id, cur); }
       const fromISO = zonedToISO(addDays(from, -31), 0), toISO = zonedToISO(addDays(to, 1), 0);
@@ -204,7 +206,7 @@ function supaBackend(c, stores) {
         rows(db.from('kream_team_settings').select('*').in('store_id', stores)),
         rows(db.from('kream_team_availability').select('*')),
         rows(db.from('kream_team_prefs').select('*')),
-        rows(db.from('kream_team_shifts').select('*').in('store_id', stores).gte('shift_date', addDays(from, -7)).lte('shift_date', to).order('shift_date').limit(3000)),
+        rows(db.from('kream_team_shifts').select('*').in('store_id', TEAM_STORES).gte('shift_date', addDays(from, -7)).lte('shift_date', to).order('shift_date').limit(3000)),
         rows(db.from('kream_team_shifts').select('*').eq('user_id', me).gte('shift_date', addDays(from, -7)).lte('shift_date', addDays(to, 31))),
         call('kream_team_market', {}).catch(() => []),
         rows(db.from('kream_team_timecards').select('*').gte('clock_in', fromISO).lt('clock_in', toISO).order('clock_in').limit(5000)),

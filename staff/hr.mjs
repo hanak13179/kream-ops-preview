@@ -2,8 +2,8 @@
 // 맨 위: 지금 해야 할 것 (발주 안 함 · 캐시 카운트 안 함 · 퇴근 안 찍음 · 미출근)
 // 사람: 지각·미출근, 스케줄 문제 / 재고: 지점별 품절, 오래 품절, 오래 안 센 재고, 발주 누락, 입고확인 안 함 / 공장: 완제품 재고 없음, 원재료 부족
 // 직원 관리: 초대 링크, 가입·근무지 요청 승인, 매장 지정 (Sora의 accounts 화면을 그대로 써요) / 🔔 알림 설정
-import {TEAM_STORES, STORE_COLORS, today, addDays, fmtDate, fmtRange, fmtTime, localParts} from './team-logic.mjs?v=20261201-pref';
-import {teamBackend} from './team-data.mjs?v=20261201-pref';
+import {TEAM_STORES, STORE_COLORS, today, addDays, fmtDate, fmtRange, fmtTime, localParts} from './team-logic.mjs?v=20261202-k3';
+import {teamBackend} from './team-data.mjs?v=20261202-k3';
 import {readAllRows} from './read-rows.mjs';
 import {cakeBoard, carriedSet, ORDER_DUE_MIN, CASH_DUE_MIN, orderStatus, missedOrders, soldOut, longSoldOut, staleCounts, factoryOut, lowMaterials, notReceived, attendance, openPunches, scheduleProblems, headline, ORDER_STORES, LONG_OUT_DAYS, STALE_COUNT_DAYS, MISSED_ORDER_DAYS, PEOPLE_DAYS} from './hr-logic.mjs?v=20261201-pr12-reviewed';
 import {renderAccounts} from './accounts.mjs?v=20261124-account-folders';
@@ -145,7 +145,9 @@ export async function renderHR(host, c) {
     const cakeLow = cakeStores.reduce((a, st) => a + D.cakes[st].filter(r => r.days != null && r.days < 1).length, 0);
     const cakeBody = `<p class="hr-muted">${t('🍰 지금 재고와 최근 2주 하루 평균 판매예요. 막대는 남은 일수 (재고 ÷ 하루 판매) · 🔴 오늘 모자라요 · 🟠 내일까지 · 🟢 넉넉해요. 판매는 Clover에 연결된 케이크만 나와요.', '🍰 Current stock and average daily sales (2 weeks). The bar shows days left (stock ÷ sold/day) · 🔴 short today · 🟠 till tomorrow · 🟢 plenty. Sales only for cakes linked in Clover.')}</p>`
       + (D.salesReady ? '' : `<p class="hr-msg" style="background:#fff7d6">${t('판매 자료를 불러오지 못했어요. 새로고침해 주세요. 지금은 재고만 표시해요.', 'Sales data could not be loaded. Refresh to try again. Showing stock only.')}</p>`)
-      + cakeStores.map(st => storeBox(st, D.cakes[st].length ? `<div class="hr-cakes">${D.cakes[st].map(cakeCard).join('')}</div>` : `<p class="hr-muted">${t('케이크 재고 기록이 없어요', 'No cake stock yet')}</p>`)).join('');
+      // 매장마다 접어 두고 눌러서 열어요 (제목에 모자란 개수만 보여줘요)
+      + cakeStores.map(st => { const l = D.cakes[st], low = l.filter(r => r.days != null && r.days < 1).length, mid = l.filter(r => r.days != null && r.days >= 1 && r.days < 2).length, key = 'cake-' + st;
+        return `<details class="hr-store hr-cake-store" data-cakestore="${esc(key)}" ${S.open.has(key) ? 'open' : ''} style="background:${STORE_BG[st] || '#f3efe4'}"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;font-weight:700"><span>${esc(sn(st))}</span><span style="display:flex;gap:6px;font-size:12px;font-weight:600">${low ? `<span class="hr-tag red">🔴 ${low}</span>` : ''}${mid ? `<span class="hr-tag amber">🟠 ${mid}</span>` : ''}${!low && !mid ? `<span class="hr-tag">🟢 ${t('넉넉', 'OK')}</span>` : ''}<span style="color:#6b665c">${l.length}${t('종', '')} ▾</span></span></summary>${l.length ? `<div class="hr-cakes">${l.map(cakeCard).join('')}</div>` : `<p class="hr-muted">${t('케이크 재고 기록이 없어요', 'No cake stock yet')}</p>`}</details>`; }).join('');
     const missedBody = D.missed.length ? orderStores.filter(st => D.missed.some(m => m.store_id === st)).map(st => storeBox(st, D.missed.filter(m => m.store_id === st).map(m => `<span class="hr-tag red">${esc(fmtDate(m.date, lang))}</span>`).join(''))).join('') + `<p class="hr-muted">${t('그날 도착한 발주가 없었던 날이에요 (쉬는 날이면 괜찮아요).', 'Days with no order arriving (fine if the store was closed).')}</p>` : `<p class="hr-muted">${t(`최근 ${MISSED_ORDER_DAYS}일 발주 누락 없어요 👍`, `No missed orders in ${MISSED_ORDER_DAYS} days 👍`)}</p>`;
     const recBody = D.notRec.length ? D.notRec.map(o => `<div class="hr-row"><span>${esc(sn(o.store_id))}</span><span class="hr-tag amber">${esc(fmtDate(o.date, lang))} ${t('도착분', 'delivery')}</span></div>`).join('') + `<p class="hr-muted">${t('공장이 보냈는데 매장에서 입고확인을 안 했어요.', 'Factory sent it but the store has not confirmed receiving.')}</p>` : `<p class="hr-muted">${t('모두 입고확인 했어요 👍', 'All received 👍')}</p>`;
     const facBody = !factorySide ? `<p class="hr-muted">${t('공장 매니저·운영진만 봐요.', 'Factory managers and owners only.')}</p>` :
@@ -183,7 +185,7 @@ export async function renderHR(host, c) {
   }
 
   S.c = c;
-  if (!host.__hrToggle) host.__hrToggle = host.addEventListener('toggle', e => { const c = S.c; const d = e.target.closest?.('[data-sec]'); if (!d) return; d.open ? S.open.add(d.dataset.sec) : S.open.delete(d.dataset.sec); if (d.dataset.sec === 'staff' && d.open) { const acc = host.querySelector('#hrAccounts'); if (acc && !acc.childElementCount) renderAccounts(acc, c); } }, true) || true;
+  if (!host.__hrToggle) host.__hrToggle = host.addEventListener('toggle', e => { const c = S.c; const cs = e.target.closest?.('[data-cakestore]'); if (cs && cs === e.target) { cs.open ? S.open.add(cs.dataset.cakestore) : S.open.delete(cs.dataset.cakestore); return; } const d = e.target.closest?.('[data-sec]'); if (!d) return; d.open ? S.open.add(d.dataset.sec) : S.open.delete(d.dataset.sec); if (d.dataset.sec === 'staff' && d.open) { const acc = host.querySelector('#hrAccounts'); if (acc && !acc.childElementCount) renderAccounts(acc, c); } }, true) || true;
   host.onclick = async e => {
     const b = e.target.closest('[data-act],[data-go]');
     if (!b || !host.contains(b)) return;
