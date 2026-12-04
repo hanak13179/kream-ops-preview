@@ -1,21 +1,27 @@
 import {PreviewMenuRepository} from '../menu-display-store.mjs';
 import {AtomicMenuCache} from './player-cache.mjs';
+import {createPlayerChrome} from './player-chrome.mjs';
 import {MENU_API,MENU_PUBLIC_KEY,MENU_PLAYER_ENDPOINT} from './player-config.mjs';
 const params=new URLSearchParams(location.search),displayId=params.get('display')||'',demo=params.get('preview')==='1'&&['127.0.0.1','localhost','[::1]'].includes(location.hostname);
 const fragment=new URLSearchParams(location.hash.slice(1)),savedKey=localStorage.getItem('kream-menu-tv:'+displayId),key=fragment.get('link')||savedKey;
 if(fragment.has('link')){localStorage.setItem('kream-menu-tv:'+displayId,key);history.replaceState(null,'',location.pathname+location.search);}
 const screen=document.querySelector('#screen'),status=document.querySelector('#status'),controls=document.querySelector('#controls');
+const chrome=createPlayerChrome({target:window,render:visible=>{
+ document.body.classList.toggle('tv-chrome-hidden',!visible);
+ controls.setAttribute('aria-hidden',String(!visible));status.setAttribute('aria-hidden',String(!visible));
+ if(!visible&&controls.contains(document.activeElement))document.activeElement.blur();
+}});
 const ledger=new PreviewMenuRepository({active:false}),cache=new AtomicMenuCache(ledger);
 let active=null,index=0,timer=null,assetURL=null,polling=false,offlineTest=false,stopped=false;
 function message(text){status.textContent=`${displayId} · ${text}`;}
-function notice(text){screen.replaceChildren();const box=document.createElement('div');box.className='notice';const title=document.createElement('h1');title.textContent='kream';const p=document.createElement('p');p.textContent=text;box.append(title,p);screen.append(box);}
+function notice(text){chrome.setPlaying(false);screen.replaceChildren();const box=document.createElement('div');box.className='notice';const title=document.createElement('h1');title.textContent='kream';const p=document.createElement('p');p.textContent=text;box.append(title,p);screen.append(box);}
 async function show(){
  clearTimeout(timer);if(!active?.manifest?.items?.length)return;
  const portrait=active.manifest.orientation==='portrait'&&innerWidth>innerHeight;screen.style.inset=portrait?'auto':'0';screen.style.width=portrait?'100vh':'100%';screen.style.height=portrait?'100vw':'100%';screen.style.left=portrait?'50%':'0';screen.style.top=portrait?'50%':'0';screen.style.transform=portrait?'translate(-50%,-50%) rotate(90deg)':'none';
  const item=active.manifest.items[index],oldURL=assetURL;
  try{const url=await cache.asset(item);if(stopped){URL.revokeObjectURL(url);return;}assetURL=url;const el=document.createElement(item.kind==='video'?'video':'img');el.style.objectFit=active.manifest.fit||'contain';
   if(item.kind==='video'){el.muted=true;el.autoplay=true;el.playsInline=true;el.loop=false;el.onended=next;el.onerror=()=>{message('Media unavailable · trying next item');timer=setTimeout(next,1500);};}
-  const activate=()=>{screen.replaceChildren(el);if(oldURL)URL.revokeObjectURL(oldURL);timer=setTimeout(next,item.seconds*1000);};
+  const activate=()=>{screen.replaceChildren(el);chrome.setPlaying(true);if(oldURL)URL.revokeObjectURL(oldURL);timer=setTimeout(next,item.seconds*1000);};
   if(item.kind==='image'){el.onload=activate;el.onerror=()=>{URL.revokeObjectURL(url);message('Keeping last menu · unable to decode image');timer=setTimeout(next,3000);};}else{el.onloadeddata=()=>{activate();el.play().catch(()=>tapToPlay(el));};}el.src=url;
  }catch{message('Keeping last menu · cached item unavailable');timer=setTimeout(next,3000);}
 }
@@ -40,7 +46,7 @@ async function start(){
  try{active=await cache.current(displayId);if(active)await show();}catch{/* Fresh device or unavailable cache. */}
  await poll();setInterval(poll,30000);addEventListener('online',poll);addEventListener('offline',()=>message(active?`Offline · keeping v${active.version}`:'Offline'));
  if(demo&&ledger.channel)ledger.channel.onmessage=()=>{if(!polling)poll();};
- addEventListener('pagehide',()=>{stopped=true;clearTimeout(timer);if(assetURL)URL.revokeObjectURL(assetURL);ledger.dispose();});
+ addEventListener('pagehide',()=>{stopped=true;clearTimeout(timer);chrome.dispose();if(assetURL)URL.revokeObjectURL(assetURL);ledger.dispose();});
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>message('Playback ready · offline reload support unavailable'));
 }
 start();

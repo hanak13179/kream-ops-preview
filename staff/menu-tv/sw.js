@@ -1,5 +1,5 @@
-const SHELL='kream-menu-player-shell-v2';
-const FILES=['./','./index.html','./player.mjs','./player-cache.mjs','./player-config.mjs','../menu-display-store.mjs','../menu-display-model.mjs','../menu-pairing.mjs'];
+const SHELL='kream-menu-player-shell-v3';
+const FILES=['./','./index.html','./player.mjs?v=20261203-clean-tv','./player-chrome.mjs','./player-cache.mjs','./player-config.mjs','../menu-display-store.mjs','../menu-display-model.mjs','../menu-pairing.mjs'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(SHELL).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',event=>{
