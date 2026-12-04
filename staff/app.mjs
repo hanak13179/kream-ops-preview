@@ -1,4 +1,4 @@
-import {renderMenuDisplay,disposeMenuDisplay,hasMenuDisplayEdits} from './menu-display.mjs?v=20261203-paste-upload';
+import {renderMenuDisplay,disposeMenuDisplay,hasMenuDisplayEdits} from './menu-display.mjs?v=20261203-png-metadata';
 import {storeOrderUnit} from './store-order-units.mjs?v=20261203-midland-units';
 import {addFixedBombItems,fixedBombMarkup,validFixedBombQuantity} from './midland-bomb-plan.mjs?v=20261202-fixed-edit';
 import {weeklyReviewItems,workspaceTabs,workspaceCategories,firstCategory,firstSubgroup,workspaceMatches,renderWorkspaceRows,basketFeedback,basketIcon} from './order-workspace.mjs?v=20261203-bottle-label';
