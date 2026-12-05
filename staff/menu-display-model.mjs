@@ -13,9 +13,14 @@ export function canManageMenu(profile,storeId){
  if(!profile?.active||profile.access_blocked)return false;
  if(profile.role==='owner')return true;
  if(storeId==='home-test'||storeId==null)return false;
- const manager=['manager','midland_owner','general_manager','manager_factory','manager_factory_staff'].includes(profile.role)||profile.store_manager===true;
- return manager&&(profile.general_manager||profile.role==='general_manager'||profile.store_ids?.includes(storeId))&&(profile.role!=='midland_owner'||storeId==='midland');
+ if(!MENU_STORES.some(s=>s.id===storeId))return false;
+ const assigned=profile.store_ids?.includes(storeId)===true;
+ if(storeId==='midland')return profile.role==='midland_owner'&&assigned;
+ if(profile.role==='midland_owner')return false;
+ const staff=['employee','manager','general_manager','factory','employee_factory','employee_factory_manager','manager_factory','manager_factory_staff'].includes(profile.role);
+ return staff&&(assigned||profile.general_manager===true||profile.role==='general_manager');
 }
+export function canAccessMenu(profile){return MENU_STORES.some(s=>canManageMenu(profile,s.id));}
 export function canWriteFolder(profile,folder){return MENU_STORES.some(s=>s.id===folder)?canManageMenu(profile,folder):profile?.active&&!profile.access_blocked&&profile.role==='owner';}
 export function canReadMedia(profile,media){return ['common','seasonal','promotions'].includes(media.folder)?MENU_STORES.some(s=>canManageMenu(profile,s.id)):canManageMenu(profile,media.folder);}
 export function initialMenuState(){

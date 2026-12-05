@@ -13,6 +13,7 @@ create table public.kream_profiles(user_id uuid primary key,active boolean not n
 create table public.kream_stores(id text primary key);
 insert into public.kream_stores values('downtown'),('midland'),('richmond-hill'),('finch');
 create function kream_private.can_manage_store(s text) returns boolean language sql stable security definer as $$select exists(select 1 from public.kream_profiles where user_id=auth.uid() and active and not access_blocked and (role='owner' or (role in('manager','midland_owner') and s=any(store_ids))))$$;
+create function kream_private.can_order_store(s text) returns boolean language sql stable security definer as $$select exists(select 1 from public.kream_profiles where user_id=auth.uid() and active and not access_blocked and (role='owner' or (role in('employee','manager','midland_owner','factory') and s=any(store_ids))))$$;
 create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,metadata jsonb);
 alter table storage.objects enable row level security;
@@ -35,7 +36,27 @@ await one(`select public.kream_menu_save_display('P01','{"alias":"Pantry Main","
 console.log('Manager own TV update allowed; other store denied.');
 await db.exec(`select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false)`);
 try{await one('select public.kream_menu_admin_snapshot()');throw Error('EMPLOYEE_ACCESS');}catch(e){if(e.message!=='MENU_ACCESS_DENIED')throw e;}
-console.log('Employee administration denied.');
+console.log('Baseline employee administration denied.');
+await db.exec('reset role');
+await db.exec(await fs.readFile(new URL('../../supabase/changes/menu-display-staff-access.sql',import.meta.url),'utf8'));
+await db.exec(`insert into public.kream_profiles values
+ ('00000000-0000-0000-0000-000000000004',true,false,'employee','Midland staff','{midland}'),
+ ('00000000-0000-0000-0000-000000000005',true,false,'midland_owner','Midland administrator','{midland}'),
+ ('00000000-0000-0000-0000-000000000006',true,false,'manager','Midland manager','{midland}');set role authenticated`);
+const employeeMenu=await one('select public.kream_menu_admin_snapshot()');
+if(employeeMenu.displays.map(d=>d.id).join(',')!=='P01,P02')throw Error('EMPLOYEE_SCOPE');
+await one(`select public.kream_menu_save_display('P02','{"alias":"Staff TV","orientation":"landscape","ratio":"16:9","fit":"contain"}',1)`);
+for(const id of ['D01','M01','T01']){
+ try{await one(`select public.kream_menu_save_display($1,'{"alias":"Wrong","orientation":"landscape","ratio":"16:9","fit":"contain"}',1)`,[id]);throw Error('EMPLOYEE_BYPASS');}catch(e){if(e.message!=='MENU_ACCESS_DENIED')throw e;}
+}
+for(const uid of ['00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000006']){
+ await one(`select set_config('request.jwt.claim.sub',$1,false)`,[uid]);
+ try{await one('select public.kream_menu_admin_snapshot()');throw Error('MIDLAND_BYPASS');}catch(e){if(e.message!=='MENU_ACCESS_DENIED')throw e;}
+}
+await one(`select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000005',false)`);
+if((await one('select public.kream_menu_admin_snapshot()')).displays.map(d=>d.id).join(',')!=='M01,M02,M03')throw Error('MIDLAND_ADMIN_SCOPE');
+await db.exec(`reset role;update public.kream_menu_displays set revision=1 where id='P02';set role authenticated`);
+console.log('Assigned staff own-store edit, cross-store and Midland denial, Midland final administrator access passed.');
 await db.exec(`select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);reset role`);
 const ownerId='00000000-0000-0000-0000-000000000001';
 await db.query(`insert into storage.objects(bucket_id,name,metadata) values('kream-menu-media','common/11111111-1111-1111-1111-111111111111.png','{"size":10,"mimetype":"image/png"}')`);
@@ -104,4 +125,15 @@ console.log('Code enrollment: secret proof, expiry, single use, retries, revisio
 await db.exec(`reset role;set role authenticated;select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false)`);
 for(let n=0;n<12;n++){const r=await one(`select public.kream_menu_claim_code('ZZZZZZZZ','T01',2)`);if(n===11&&r.error!=='PAIR_RATE_LIMIT')throw Error('CLAIM_RATE_LIMIT');}
 console.log('Persistent claim attempt limits passed.');
+// Staff can pair and publish their TV through the same protected RPCs.
+await db.exec(`reset role;set role service_role`);
+const staffPair=await one(`select public.kream_menu_pair_begin($1,$2)`,['e'.repeat(64),'f'.repeat(64)]);
+await db.exec(`reset role;set role authenticated;select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false)`);
+let staffState=await one('select public.kream_menu_admin_snapshot()');
+const staffTV=staffState.displays.find(d=>d.id==='P01');
+if((await one(`select public.kream_menu_claim_code($1,'P01',$2)`,[staffPair.code,staffTV.revision])).displayId!=='P01')throw Error('STAFF_PAIR');
+if(!(await one(`select public.kream_menu_publish(array['P01'],null,null)`)).publications.some(p=>p.displayId==='P01'))throw Error('STAFF_PUBLISH');
+await db.exec(`reset role;update public.kream_profiles set access_blocked=true where user_id='00000000-0000-0000-0000-000000000003';set role authenticated`);
+try{await one('select public.kream_menu_admin_snapshot()');throw Error('BLOCKED_STAFF');}catch(e){if(e.message!=='MENU_ACCESS_DENIED')throw e;}
+console.log('Staff code enrollment and publish allowed; suspended staff denied.');
 await db.close();
