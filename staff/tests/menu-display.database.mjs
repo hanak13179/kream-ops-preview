@@ -39,13 +39,16 @@ try{await one('select public.kream_menu_admin_snapshot()');throw Error('EMPLOYEE
 console.log('Baseline employee administration denied.');
 await db.exec('reset role');
 await db.exec(await fs.readFile(new URL('../../supabase/changes/menu-display-staff-access.sql',import.meta.url),'utf8'));
+await db.exec(await fs.readFile(new URL('../../supabase/changes/menu-display-connection-only.sql',import.meta.url),'utf8'));
 await db.exec(`insert into public.kream_profiles values
  ('00000000-0000-0000-0000-000000000004',true,false,'employee','Midland staff','{midland}'),
  ('00000000-0000-0000-0000-000000000005',true,false,'midland_owner','Midland administrator','{midland}'),
  ('00000000-0000-0000-0000-000000000006',true,false,'manager','Midland manager','{midland}');set role authenticated`);
-const employeeMenu=await one('select public.kream_menu_admin_snapshot()');
-if(employeeMenu.displays.map(d=>d.id).join(',')!=='P01,P02')throw Error('EMPLOYEE_SCOPE');
-await one(`select public.kream_menu_save_display('P02','{"alias":"Staff TV","orientation":"landscape","ratio":"16:9","fit":"contain"}',1)`);
+const employeeMenu=await one('select public.kream_menu_connection_snapshot()');
+if(employeeMenu.displays.map(d=>d.id).join(',')!=='P01,P02'||employeeMenu.media)throw Error('EMPLOYEE_SCOPE');
+try{await one('select public.kream_menu_admin_snapshot()');throw Error('EMPLOYEE_ADMIN');}catch(e){if(e.message!=='MENU_ACCESS_DENIED')throw e;}
+try{await one(`select public.kream_menu_save_display('P02','{"alias":"Staff TV","orientation":"landscape","ratio":"16:9","fit":"contain"}',1)`);throw Error('STAFF_EDIT');}catch(e){if(e.message!=='MENU_ACCESS_DENIED')throw e;}
+if((await db.query('select * from public.kream_menu_displays')).rows.length)throw Error('EMPLOYEE_RLS_LEAK');
 for(const id of ['D01','M01','T01']){
  try{await one(`select public.kream_menu_save_display($1,'{"alias":"Wrong","orientation":"landscape","ratio":"16:9","fit":"contain"}',1)`,[id]);throw Error('EMPLOYEE_BYPASS');}catch(e){if(e.message!=='MENU_ACCESS_DENIED')throw e;}
 }
@@ -56,7 +59,7 @@ for(const uid of ['00000000-0000-0000-0000-000000000004','00000000-0000-0000-000
 await one(`select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000005',false)`);
 if((await one('select public.kream_menu_admin_snapshot()')).displays.map(d=>d.id).join(',')!=='M01,M02,M03')throw Error('MIDLAND_ADMIN_SCOPE');
 await db.exec(`reset role;update public.kream_menu_displays set revision=1 where id='P02';set role authenticated`);
-console.log('Assigned staff own-store edit, cross-store and Midland denial, Midland final administrator access passed.');
+console.log('Staff connection-only snapshot, own and other store editing denied; Midland final administrator access passed.');
 await db.exec(`select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);reset role`);
 const ownerId='00000000-0000-0000-0000-000000000001';
 await db.query(`insert into storage.objects(bucket_id,name,metadata) values('kream-menu-media','common/11111111-1111-1111-1111-111111111111.png','{"size":10,"mimetype":"image/png"}')`);
@@ -129,11 +132,11 @@ console.log('Persistent claim attempt limits passed.');
 await db.exec(`reset role;set role service_role`);
 const staffPair=await one(`select public.kream_menu_pair_begin($1,$2)`,['e'.repeat(64),'f'.repeat(64)]);
 await db.exec(`reset role;set role authenticated;select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false)`);
-let staffState=await one('select public.kream_menu_admin_snapshot()');
+let staffState=await one('select public.kream_menu_connection_snapshot()');
 const staffTV=staffState.displays.find(d=>d.id==='P01');
 if((await one(`select public.kream_menu_claim_code($1,'P01',$2)`,[staffPair.code,staffTV.revision])).displayId!=='P01')throw Error('STAFF_PAIR');
-if(!(await one(`select public.kream_menu_publish(array['P01'],null,null)`)).publications.some(p=>p.displayId==='P01'))throw Error('STAFF_PUBLISH');
+try{await one(`select public.kream_menu_publish(array['P01'],null,null)`);throw Error('STAFF_PUBLISH');}catch(e){if(e.message!=='MENU_ACCESS_DENIED')throw e;}
 await db.exec(`reset role;update public.kream_profiles set access_blocked=true where user_id='00000000-0000-0000-0000-000000000003';set role authenticated`);
-try{await one('select public.kream_menu_admin_snapshot()');throw Error('BLOCKED_STAFF');}catch(e){if(e.message!=='MENU_ACCESS_DENIED')throw e;}
-console.log('Staff code enrollment and publish allowed; suspended staff denied.');
+try{await one('select public.kream_menu_connection_snapshot()');throw Error('BLOCKED_STAFF');}catch(e){if(e.message!=='MENU_ACCESS_DENIED')throw e;}
+console.log('Staff code enrollment allowed, publish denied; suspended staff denied.');
 await db.close();

@@ -1,6 +1,6 @@
 import {canAccessMenu} from './menu-display-model.mjs';
 import {watchClientRelease} from './client-release.mjs?v=20261205-midland-recovery';
-import {renderMenuDisplay,disposeMenuDisplay,hasMenuDisplayEdits} from './menu-display.mjs?v=20261205-menu-staff-access';
+import {renderMenuDisplay,disposeMenuDisplay,hasMenuDisplayEdits} from './menu-display.mjs?v=20261205-menu-connect-only';
 import {storeOrderUnit} from './store-order-units.mjs?v=20261203-midland-units';
 import {addFixedBombItems,fixedBombMarkup,validFixedBombQuantity} from './midland-bomb-plan.mjs?v=20261202-fixed-edit';
 import {weeklyReviewItems,workspaceTabs,workspaceCategories,firstCategory,firstSubgroup,workspaceMatches,renderWorkspaceRows,basketFeedback,basketIcon} from './order-workspace.mjs?v=20261203-bottle-label';
@@ -58,7 +58,7 @@ import {renderCashCount} from './cash-count.mjs?v=20261201-pr12-reviewed';
 import {renderTeam} from './team.mjs?v=20261202-k3';
 import {renderHR,canUseHR} from './hr.mjs?v=20261202-cakefold';
 import {renderWaste,todayToronto} from './waste.mjs?v=20261102-whole-quantity';
-import {navigationGroups,orderedPages,previewRoles,visiblePages,canPreview,isFactoryRole,scopePreview} from './access.mjs?v=20261205-menu-staff-access';
+import {navigationGroups,orderedPages,previewRoles,visiblePages,canPreview,isFactoryRole,scopePreview} from './access.mjs?v=20261205-menu-connect-only';
 import {renderReceiving,renderGuides,hasModuleEdits as hasOtherModuleEdits,clearModuleState as clearOtherModuleState} from './operations.mjs?v=20261203-admin-closure';
 
 import {artwork,deliveryLabel,filterProducts,needsOrder,frequentIds,favoriteIds,orderReference} from './presentation.mjs?v=20261106-below-minimum';

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialMenuState,activeDisplays,canManageMenu,canWriteFolder,nextDisplayId,publishMenu,manifestFor,torontoLocalToInstant,dueSchedules,validateMedia,MAX_MEDIA_BYTES} from '../menu-display-model.mjs';
+import {initialMenuState,activeDisplays,canManageMenu,canConnectMenu,canAccessMenu,hasMenuManagement,connectionDisplays,canWriteFolder,nextDisplayId,publishMenu,manifestFor,torontoLocalToInstant,dueSchedules,validateMedia,MAX_MEDIA_BYTES} from '../menu-display-model.mjs';
 import {AtomicMenuCache} from '../menu-tv/player-cache.mjs';
 const owner={active:true,role:'owner',display_name:'Owner'},pantry={active:true,role:'manager',store_ids:['finch']};
 test('11 fixed TV IDs, store sizes and no live publication seeded',()=>{const s=initialMenuState();assert.deepEqual(s.displays.map(d=>d.id),['D01','D02','D03','M01','M02','M03','R01','R02','R03','P01','P02']);assert.equal(s.displays.find(d=>d.id==='P01').inches,85);assert.ok(s.displays.every(d=>d.published_id===null));assert.equal(activeDisplays(s,pantry).length,2);});
-test('manager scope, inactive and blocked profiles, shared folders',()=>{assert.equal(canManageMenu(pantry,'finch'),true);assert.equal(canManageMenu(pantry,'downtown'),false);assert.equal(canManageMenu({...owner,access_blocked:true},'finch'),false);assert.equal(canManageMenu({...owner,active:false},'finch'),false);assert.equal(canManageMenu({active:true,role:'employee',store_ids:['finch']},'finch'),true);assert.equal(canManageMenu({active:true,role:'midland_owner',store_ids:['midland','finch']},'finch'),false);assert.equal(canWriteFolder(pantry,'common'),false);assert.equal(canWriteFolder(pantry,'finch'),true);});
+test('manager scope, inactive and blocked profiles, shared folders',()=>{assert.equal(canManageMenu(pantry,'finch'),true);assert.equal(canManageMenu(pantry,'downtown'),false);assert.equal(canManageMenu({...owner,access_blocked:true},'finch'),false);assert.equal(canManageMenu({...owner,active:false},'finch'),false);assert.equal(canManageMenu({active:true,role:'employee',store_ids:['finch']},'finch'),false);assert.equal(canManageMenu({active:true,role:'midland_owner',store_ids:['midland','finch']},'finch'),false);assert.equal(canWriteFolder(pantry,'common'),false);assert.equal(canWriteFolder(pantry,'finch'),true);});
 test('draft edits never change immutable publication; restore appends version',()=>{const s=initialMenuState(),[v1]=publishMenu(s,['P01'],owner);s.playlists.find(p=>p.id==='demo-pantry').items[0].seconds=41;assert.equal(v1.manifest.items[0].seconds,8);assert.equal(s.displays.find(d=>d.id==='P01').published_id,v1.id);const [v2]=publishMenu(s,['P01'],owner);assert.equal(v2.manifest.items[0].seconds,41);const [v3]=publishMenu(s,['P01'],owner,{restoreId:v1.id});assert.equal(v3.version,3);assert.equal(v3.manifest.items[0].seconds,8);assert.equal(v3.restoredFrom,v1.id);});
 test('bulk publish is all-or-none and forbids cross-store playlists/media',()=>{const s=initialMenuState();assert.throws(()=>publishMenu(s,['P01','D01'],pantry),/MENU_ACCESS_DENIED/);assert.equal(s.publications.length,0);assert.throws(()=>publishMenu(s,['P01','D01'],owner,{playlistId:'demo-pantry'}),/PLAYLIST_STORE_MISMATCH/);assert.equal(s.publications.length,0);s.media[0].folder='midland';assert.throws(()=>manifestFor(s,s.displays.find(d=>d.id==='P01'),null,owner),/MEDIA_STORE_MISMATCH/);});
 test('shared playlists can be published by assigned manager',()=>{const s=initialMenuState();assert.equal(publishMenu(s,['P01'],pantry,{playlistId:'demo-common'}).length,1);});
@@ -18,17 +18,29 @@ const publication=(id,items)=>({id,version:1,manifest:{items:items.map(mediaId=>
 test('atomic downloads keep old menu on failure, remove partial files, then retry',async()=>{const states=new Map(),ledger={readPlayerState:async id=>states.get(id),savePlayerState:async(id,v)=>states.set(id,v)},storage=new MemoryStorage(),cache=new AtomicMenuCache(ledger,storage),ok=async()=>new Response('image');await cache.install('P01',publication('v1',['old']),async i=>i.mediaId,ok);let calls=0;await assert.rejects(cache.install('P01',publication('v2',['new','broken']),async i=>i.mediaId,async()=>{if(++calls===2)throw Error('NETWORK');return ok();}),/NETWORK/);assert.equal((await cache.current('P01')).id,'v1');const c=await storage.open(cache.name('P01'));assert.equal((await c.keys()).length,1);await cache.install('P01',publication('v2',['new','broken']),async i=>i.mediaId,ok);assert.equal((await cache.current('P01')).id,'v2');assert.equal((await c.keys()).length,2);await cache.install('P02',publication('v3',['separate']),async i=>i.mediaId,ok);assert.equal((await cache.current('P01')).id,'v2');});
 test('wrong media content hash never replaces current pointer',async()=>{const states=new Map(),ledger={readPlayerState:async id=>states.get(id),savePlayerState:async(id,v)=>states.set(id,v)},cache=new AtomicMenuCache(ledger,new MemoryStorage());const p=publication('invalid',['x']);p.manifest.items[0].hash='0'.repeat(64);await assert.rejects(cache.install('P01',p,async()=>'',async()=>new Response('tampered')),/HASH_MISMATCH/);assert.equal(await cache.current('P01'),null);});
 
-test('assigned staff can manage only their non-Midland TVs; Midland requires its final administrator',()=>{
+test('staff connect assigned TVs only; managers edit menus; Midland final administrators manage Midland',()=>{
  const employee={active:true,role:'employee',store_ids:['finch','midland']};
- assert.equal(canManageMenu(employee,'finch'),true);
- for(const id of ['midland','downtown','home-test',null,'unknown'])assert.equal(canManageMenu(employee,id),false);
+ assert.equal(canAccessMenu(employee),true);
+ assert.equal(hasMenuManagement(employee),false);
+ for(const id of ['finch','midland']){assert.equal(canConnectMenu(employee,id),true);assert.equal(canManageMenu(employee,id),false);}
+ for(const id of ['downtown','home-test',null,'unknown'])assert.equal(canConnectMenu(employee,id),false);
+ assert.equal(canManageMenu({...employee,role:'manager'},'finch'),true);
  for(const role of ['manager','general_manager','employee_factory'])assert.equal(canManageMenu({...employee,role,general_manager:true},'midland'),false);
  assert.equal(canManageMenu({...employee,role:'midland_owner'},'midland'),true);
- assert.equal(canManageMenu({...employee,active:false},'finch'),false);
- assert.equal(canManageMenu({...employee,access_blocked:true},'finch'),false);
- assert.equal(canWriteFolder(employee,'common'),false);
- assert.equal(canWriteFolder(employee,'midland'),false);
- assert.equal(canWriteFolder(employee,'finch'),true);
- assert.equal(publishMenu(initialMenuState(),['P01'],employee).length,1);
- assert.throws(()=>publishMenu(initialMenuState(),['P01','M01'],employee),/MENU_ACCESS_DENIED/);
+ for(const p of [{...employee,active:false},{...employee,access_blocked:true}]){assert.equal(canConnectMenu(p,'finch'),false);assert.equal(canAccessMenu(p),false);}
+ for(const folder of ['common','midland','finch'])assert.equal(canWriteFolder(employee,folder),false);
+ assert.equal(connectionDisplays(initialMenuState(),employee).length,5);
+ assert.throws(()=>publishMenu(initialMenuState(),['P01'],employee),/MENU_ACCESS_DENIED/);
+});
+
+test('employee screen contains only TV connection and cloud read never requests manager data',async()=>{
+ const {CloudMenuRepository}=await import('../menu-display-store.mjs');
+ const {MenuDisplayController}=await import('../menu-display.mjs');
+ const profile={active:true,role:'employee',store_ids:['finch']},calls=[];
+ const repo=new CloudMenuRepository({rpc:async name=>{calls.push(name);if(name!=='kream_menu_connection_snapshot')throw Error('ADMIN_DATA_REQUEST');return {data:{revision:1,displays:[{id:'P01',store_id:'finch',alias:'Pantry TV',revision:1,paired:false}]}};}},profile);
+ const state=await repo.read();assert.deepEqual(calls,['kream_menu_connection_snapshot']);assert.deepEqual(state.media,[]);assert.deepEqual(state.publications,[]);
+ const host={innerHTML:'',querySelector:()=>({onclick:null}),querySelectorAll:()=>[]};
+ const c=new MenuDisplayController(host,{profile,repository:repo});c.state=state;c.draw();
+ assert.ok(host.innerHTML.includes('data-md-connect'));assert.ok(host.innerHTML.includes('P01'));
+ for(const marker of ['data-md-tab','data-md-edit','data-md-bulk-publish','data-md-upload','data-md-history'])assert.ok(!host.innerHTML.includes(marker),marker);
 });
