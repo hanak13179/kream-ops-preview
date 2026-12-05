@@ -47,7 +47,7 @@ test('치즈케이크: 3개 이하예요 → 0개로 기록하고 적어도 한 
   if(expectOrder)assert.deepEqual(basket,[expectOrder]);else assert.ok(!basket.some(q=>q>0));
  }
  const app=(await import('node:fs')).readFileSync(new URL('../app.mjs',import.meta.url),'utf8');
- assert.match(app,/function cheesecakeChoice/);assert.match(app,/Math\.max\(Number\(stepSuggest\(p,0\)\)\|\|0,1\)/);assert.match(app,/'3개 이하예요'/);
+ assert.match(app,/function cheesecakeChoice/);assert.match(app,/Math\.max\(Number\(stepSuggest\(p,0\)\)\|\|0,1\)/);assert.match(app,/incoming\(p\)>0\?\(Number\(stepSuggest\(p,0\)\)\|\|0\)/);assert.match(app,/'3개 이하예요'/);
 });
 
 test('개수로만 세는 품목(크로와상 3개/봉 등)은 소수점 키가 없고, 잘못된 숫자는 알맞은 안내', ()=>{
