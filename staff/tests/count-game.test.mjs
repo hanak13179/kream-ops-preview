@@ -35,6 +35,21 @@ test('두쫀쿠: 반박스·한박스를 골라도 다음으로 넘어가고 주
  assert.doesNotMatch(app,/'-1',t\('반박스 주문'/);assert.match(app,/'32':0,'16':32,'0':64/);
 });
 
+test('치즈케이크: 3개 이하예요 → 0개로 기록하고 적어도 한 판 주문, 충분해요 → 4개로 기록하고 주문 없음',async()=>{
+ for(const [pick,expectOrder] of [['0',6],['4',0]]){
+  const p={id:'d'},state=createStepState('finch','2026-12-05'),saved=[],basket=[];state.typed.d=pick;state.edited.add('d');
+  const host={innerHTML:'',contains:()=>true,querySelector:()=>null};
+  const strict=(_,s)=>{const n=Number(s);if(!Number.isFinite(n)||n<0)throw Error('STOCK');return n;};
+  renderOrderSteps(host,{state,items:[p],key:'all',t:ko=>ko,esc:String,name:()=> '플레인 치즈케익',unitLabel:()=> 'box',picture:()=>'',lastStock:()=>0,parse:strict,getQty:()=>0,setQty:(_,q)=>basket.push(q),qtyStep:()=>1,qtyDisplay:(_,q)=>q,yesNo:()=>false,suggest:()=>null,saveStock:async(_,v)=>saved.push(v),saveAvailability:async()=>{},
+   choices:()=>[['0','3개 이하예요'],['4','충분해요']],choiceOrder:(_,v)=>String(v)==='4'?0:Math.max(6-Number(v),1),suggest:(_,v)=>Math.max(0,6-Number(v))});
+  await host.onclick({target:{closest:()=>({dataset:{os:'prev'}})}});
+  assert.equal(state.done.has('d'),true,pick);assert.deepEqual(saved,[Number(pick)]);
+  if(expectOrder)assert.deepEqual(basket,[expectOrder]);else assert.ok(!basket.some(q=>q>0));
+ }
+ const app=(await import('node:fs')).readFileSync(new URL('../app.mjs',import.meta.url),'utf8');
+ assert.match(app,/function cheesecakeChoice/);assert.match(app,/Math\.max\(Number\(stepSuggest\(p,0\)\)\|\|0,1\)/);assert.match(app,/'3개 이하예요'/);
+});
+
 test('개수로만 세는 품목(크로와상 3개/봉 등)은 소수점 키가 없고, 잘못된 숫자는 알맞은 안내', ()=>{
  const p={id:'w'},state=createStepState('finch','2026-11-24');state.key='all';
  const host={innerHTML:'',contains:()=>true,querySelector:()=>null};
