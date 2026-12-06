@@ -1,5 +1,5 @@
 import {canAccessMenu} from './menu-display-model.mjs';
-import {watchClientRelease} from './client-release.mjs?v=20261205-midland-recovery';
+import {watchClientRelease} from './client-release.mjs?v=20261206-loaded-build';
 import {renderMenuDisplay,disposeMenuDisplay,hasMenuDisplayEdits} from './menu-display.mjs?v=20261205-menu-connect-only';
 import {storeOrderUnit} from './store-order-units.mjs?v=20261203-midland-units';
 import {addFixedBombItems,fixedBombMarkup,validFixedBombQuantity} from './midland-bomb-plan.mjs?v=20261202-fixed-edit';

@@ -2,7 +2,12 @@ export const APP_BUILD='20261205-midland-recovery';
 export function appBuildFromHtml(html){
  return /<script\b[^>]*\bsrc=["'][^"']*\bapp\.mjs\?v=([^"'&]+)[^"']*["']/i.exec(html)?.[1]||null;
 }
-export function watchClientRelease({doc=globalThis.document,win=globalThis.window,fetcher=globalThis.fetch,prepareRefresh=async()=>true,build=APP_BUILD}={}){
+// 지금 열려 있는 화면의 버전: 실제로 불러온 app.mjs?v= 값 (APP_BUILD를 깜빡하고 안 바꿔도 안내가 계속 뜨지 않게)
+export function loadedBuild(doc=globalThis.document){
+ const src=[...(doc?.querySelectorAll?.('script[src]')||[])].map(s=>s.getAttribute('src')||'').find(s=>/\bapp\.mjs\?v=/.test(s));
+ return src?/\bapp\.mjs\?v=([^"'&]+)/.exec(src)?.[1]||null:null;
+}
+export function watchClientRelease({doc=globalThis.document,win=globalThis.window,fetcher=globalThis.fetch,prepareRefresh=async()=>true,build=loadedBuild(doc)||APP_BUILD}={}){
  if(!doc?.body||!win?.location||!fetcher)return ()=>{};
  let checking=false,lastCheck=0,disposed=false;
  const check=async()=>{

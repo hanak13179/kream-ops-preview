@@ -25,3 +25,13 @@ test('reload follows successful saving and preserves the current URL parameters'
 test('unchanged builds and offline checks do not interrupt ordering',async()=>{
  for(const options of [{latest:'current'},{offline:true}]){const f=fixture(options);await settle();assert.equal(f.notices.length,0);assert.equal(f.navigations.length,0);f.stop();}
 });
+import {loadedBuild} from '../client-release.mjs';
+test('지금 불러온 app.mjs 버전과 서버 버전이 같으면 안내가 안 떠요 (APP_BUILD를 안 바꿔도)',async()=>{
+ const notices=[];
+ const doc={hidden:false,documentElement:{lang:'ko'},body:{append(n){notices.push(n);}},createElement:()=>({children:[],setAttribute(){},append(){}}),querySelector(){return notices[0]||null;},querySelectorAll:()=>[{getAttribute:()=> 'install.mjs?v=x'},{getAttribute:()=> 'app.mjs?v=20261205-menu-connect-only'}],addEventListener(){},removeEventListener(){}};
+ assert.equal(loadedBuild(doc),'20261205-menu-connect-only');
+ const win={location:{href:'https://ops.kreamtoronto.com/staff/'},addEventListener(){},removeEventListener(){},setInterval(){return 1;},clearInterval(){}};
+ const stop=watchClientRelease({doc,win,fetcher:async()=>({ok:true,text:async()=>'<script type="module" src="app.mjs?v=20261205-menu-connect-only"></script>'})});
+ await settle();assert.equal(notices.length,0);stop();
+ assert.equal(loadedBuild({querySelectorAll:()=>[]}),null);
+});
