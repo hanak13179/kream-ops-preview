@@ -1,19 +1,24 @@
-export const APP_BUILD='20261205-midland-recovery';
+// The running app URL is the release identity; never keep a second build constant.
+export function appBuildFromUrl(url){try{return new URL(url).searchParams.get('v')||null;}catch{return null;}}
 export function appBuildFromHtml(html){
  return /<script\b[^>]*\bsrc=["'][^"']*\bapp\.mjs\?v=([^"'&]+)[^"']*["']/i.exec(html)?.[1]||null;
 }
-export function watchClientRelease({doc=globalThis.document,win=globalThis.window,fetcher=globalThis.fetch,prepareRefresh=async()=>true,build=APP_BUILD}={}){
- if(!doc?.body||!win?.location||!fetcher)return ()=>{};
+export function watchClientRelease({doc=globalThis.document,win=globalThis.window,fetcher=globalThis.fetch,prepareRefresh=async()=>true,isEligible=()=>true,build=null}={}){
+ if(!doc?.body||!win?.location||!fetcher||!build){const stop=()=>{};stop.check=()=>{};return stop;}
  let checking=false,lastCheck=0,disposed=false;
  const check=async()=>{
-  if(disposed||checking||doc.hidden||Date.now()-lastCheck<60000)return;
+  if(disposed)return;
+  if(!isEligible()){doc.querySelector('#clientReleaseNotice')?.remove();return;}
+  if(checking||doc.hidden||Date.now()-lastCheck<60000)return;
   checking=true;lastCheck=Date.now();
   try{
    const url=new URL('./index.html',win.location.href);url.searchParams.set('ops-build-check',String(lastCheck));
    const response=await fetcher(url,{cache:'no-store',credentials:'same-origin'});
    if(!response.ok||disposed)return;
    const latest=appBuildFromHtml(await response.text());
-   if(!latest||latest===build||doc.querySelector('#clientReleaseNotice'))return;
+   if(disposed||!isEligible())return;
+   if(!latest||latest===build){doc.querySelector('#clientReleaseNotice')?.remove();return;}
+   if(doc.querySelector('#clientReleaseNotice'))return;
    const notice=doc.createElement('section');notice.id='clientReleaseNotice';notice.setAttribute('role','status');notice.setAttribute('style','position:fixed;top:8px;left:12px;right:12px;z-index:2147483001;max-width:620px;margin:auto;padding:12px;background:#fff0e7;color:#513c32;border:2px solid #ff4b29;border-radius:12px;box-shadow:0 3px 14px #0002');
    const english=doc.documentElement.lang==='en',message=doc.createElement('span'),button=doc.createElement('button');
    message.textContent=english?'An updated screen is ready. Save your basket and reload.':'새 화면이 준비됐어요. 발주함을 저장하고 새로 불러와 주세요.';
@@ -23,5 +28,6 @@ export function watchClientRelease({doc=globalThis.document,win=globalThis.windo
   }catch{/* Offline checks never interrupt ordering. */}finally{checking=false;}
  };
  doc.addEventListener('visibilitychange',check);win.addEventListener('focus',check);const timer=win.setInterval(check,300000);check();
- return ()=>{disposed=true;win.clearInterval(timer);doc.removeEventListener('visibilitychange',check);win.removeEventListener('focus',check);doc.querySelector('#clientReleaseNotice')?.remove();};
+ const stop=()=>{disposed=true;win.clearInterval(timer);doc.removeEventListener('visibilitychange',check);win.removeEventListener('focus',check);doc.querySelector('#clientReleaseNotice')?.remove();};
+ stop.check=check;return stop;
 }

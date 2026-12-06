@@ -34,7 +34,7 @@ test('authenticated presentation preserves basket quantities through receiving n
  }
  bindings.renderReceiving=host=>{host.innerHTML='Receiving';};
  const context=vm.createContext({...bindings,URLSearchParams,Intl,Date,console,setInterval(){},localStorage:{getItem:k=>k==='kream-order-view'?'grid':null,setItem(){}},location:{hash:''},document:{querySelector:node,querySelectorAll:()=>[],documentElement:{},body:{classList:{toggle(){},add(){},remove(){}}}},window:{addEventListener(){}},confirm:()=>true});
- source=source.replace(/^import .*;\n/gm,'').replace(/boot\(\);\s*$/,'');
+ source=source.replaceAll('import.meta.url',JSON.stringify(new URL('../app.mjs?v=test-build',import.meta.url).href)).replace(/^import .*;\n/gm,'').replace(/boot\(\);\s*$/,'');
  vm.runInContext(source+`;user={id:'test'};profile={role:'owner',active:true,display_name:'Test'};stores=[{id:'finch',name:'Finch'}];store='finch';catalog=${JSON.stringify(catalog)};quantities={milk:3};dirty=true;render();`,context);
  assert.match(['#products','#allReq','#allExtra'].map(k=>node(k).innerHTML).join(''),/stepper|so-row|os-/);
  vm.runInContext("page='receiving';render();",context);assert.equal(node('#cart').innerHTML,'');
