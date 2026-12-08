@@ -21,7 +21,7 @@ test('store manager can approve a requested location and remove access without r
  host.querySelectorAll=s=>s==='[data-approve-request]'?[approve]:s==='[data-block-account]'?[block]:[];
  const c={profile:{role:'manager',active:true},preview:false,t:ko=>ko,esc:v=>String(v??''),db:{rpc:async(name,args)=>{calls.push({name,args});return {data:name==='kream_list_accounts'?[account]:null,error:null};}},act:f=>f(),say(){},stores:[{id:'finch',name:'Finch'}],lang:'ko'};
  const oldConfirm=globalThis.confirm;globalThis.confirm=()=>true;
- try{renderAccounts(host,c);await new Promise(r=>setImmediate(r));assert.match(host.innerHTML,/data-approve-request="request-finch"/);assert.doesNotMatch(host.innerHTML,/data-edit-account=/);assert.match(host.innerHTML,/담당 매장 접근 해제/);
+ try{renderAccounts(host,c);await new Promise(r=>setImmediate(r));assert.match(host.innerHTML,/data-approve-request="request-finch"/);assert.doesNotMatch(host.innerHTML,/data-edit-account=/);assert.match(host.innerHTML,/내 매장에서 빼기/);
  await approve.onclick();await new Promise(r=>setImmediate(r));assert.deepEqual(calls.find(c=>c.name==='kream_review_workplace').args,{request_key:'request-finch',approve:true});
  renderAccounts(host,c);await new Promise(r=>setImmediate(r));await block.onclick();await new Promise(r=>setImmediate(r));assert.deepEqual(calls.find(c=>c.name==='kream_block_access').args,{target_user:'employee',expected_revision:3});
  }finally{globalThis.confirm=oldConfirm;clearAccountState();}
@@ -58,4 +58,24 @@ test('store and factory roles are independent and require explicit manager choic
  const cases=[['employee',false,'employee_factory'],['employee',true,'employee_factory_manager'],['manager',false,'manager_factory_staff'],['manager',true,'manager_factory']];
  for(const [base,fm,kind] of cases){assert.equal(workplaceAccessKind(base,['finch'],true,fm),kind);const payload=accessPayload({user_id:'a',role:'employee'},kind,['finch','downtown'],true);assert.deepEqual(payload.store_keys,['finch','downtown']);assert.equal(accountKind({role:'factory',factory_manager:fm,store_manager:base==='manager',store_ids:['finch']}),kind);const pages=visiblePages(kind);assert.ok(pages.includes('order')&&pages.includes('receiving')&&pages.includes('dispatch'));assert.equal(pages.includes('purchases'),fm);assert.equal(pages.includes('daily'),base==='manager');}
  assert.equal(workplaceAccessKind('employee',[],true,false),'factory_staff');assert.equal(workplaceAccessKind('employee',[],true,true),'factory_manager');assert.equal(workplaceAccessKind('employee',['finch'],false,false),'employee');assert.equal(workplaceAccessKind('midland_owner',['midland'],true,true),'midland_owner');
+});
+test('초대하기: 계정 관리자는 공장·매니저까지, 매장 매니저는 자기 매장 직원만 · 이메일·장소 확인',async()=>{
+ const mk=profile=>{clearAccountState();const nodes=new Map(),node=s=>{if(!nodes.has(s))nodes.set(s,{innerHTML:'',textContent:'',value:'',isConnected:true,querySelector:k=>node(k),querySelectorAll:()=>[],scrollIntoView(){}});return nodes.get(s);};const host=node('host'),calls=[];
+  const c={profile,preview:false,t:ko=>ko,esc:v=>String(v??''),db:{rpc:async(name,args)=>{calls.push({name,args});return {data:name==='kream_list_accounts'?[]:name==='kream_invite_access'?'invited':name==='kream_list_invites'?[]:null,error:null};}},act:f=>f(),say(){},stores:[{id:'finch',name:'Finch'},{id:'midland',name:'Midland'}],lang:'ko'};return {host,node,calls,c};};
+ const oldConfirm=globalThis.confirm;globalThis.confirm=()=>true;
+ try{
+  let x=mk({role:'manager',active:true,account_admin:true});renderAccounts(x.host,x.c);await new Promise(r=>setImmediate(r));
+  assert.match(x.host.innerHTML,/data-invite-place="factory"/);assert.match(x.host.innerHTML,/data-invite-kind="manager"/);assert.doesNotMatch(x.host.innerHTML,/data-invite-place="midland"/);
+  assert.match(x.host.innerHTML,/들어오고 싶어요|우리 직원|아직|명/);
+  // 이메일 없이 보내면 안내만
+  x.node('#inviteEmail').value='';await x.node('#inviteSend').onclick();assert.match(x.node('#inviteMsg').textContent,/이메일/);
+  // 장소 없이
+  x.node('#inviteEmail').value='new@example.com';await x.node('#inviteSend').onclick();assert.match(x.node('#inviteMsg').textContent,/어디로/);
+  // 장소 고르고 보내기
+  const place={dataset:{invitePlace:'factory'}};x.host.querySelectorAll=s=>s==='[data-invite-place]'?[place]:[];renderAccounts(x.host,x.c);place.onclick();
+  x.node('#inviteEmail').value='New@Example.com';await x.node('#inviteSend').onclick();await new Promise(r=>setImmediate(r));
+  assert.deepEqual(x.calls.find(k=>k.name==='kream_invite_access').args,{target_email:'new@example.com',locations:['factory'],invite_kind:'employee'});
+  x=mk({role:'manager',active:true});renderAccounts(x.host,x.c);await new Promise(r=>setImmediate(r));
+  assert.doesNotMatch(x.host.innerHTML,/data-invite-place="factory"/);assert.doesNotMatch(x.host.innerHTML,/data-invite-kind="manager"/);assert.match(x.host.innerHTML,/data-invite-place="finch"/);
+ }finally{globalThis.confirm=oldConfirm;clearAccountState();}
 });

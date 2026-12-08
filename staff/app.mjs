@@ -29,8 +29,8 @@ import {renderFinishedStock} from './finished-stock.mjs?v=20261119-memo-items';
 import {halfBoxCount,packingHint,unitLabel,quantityLabel,boxAmount,displayQuantity,inputQuantity} from './packing.mjs?v=20261122-cookie-pieces';
 import {productOrderView,productOrderTools,bindProductOrder} from './product-drag.mjs?v=20261119-garnish-sequence';
 import {renderClassification} from './classification.mjs?v=20261119-garnish-sequence';
-import {workplaceChoices,renderWorkplaces,midlandApprovalShortcut,accountEntryPage} from './workplaces.mjs?v=20261201-midland-approvals-v2';
-import {renderAccounts,accountKind,combinedKinds} from './accounts.mjs?v=20261201-midland-approvals-v2';
+import {workplaceChoices,renderWorkplaces,midlandApprovalShortcut,accountEntryPage} from './workplaces.mjs?v=20261209-invite';
+import {renderAccounts,accountKind,combinedKinds} from './accounts.mjs?v=20261209-invite';
 import {quantityStep} from './quantity-step.mjs?v=20261102-whole-quantity';
 import {availableForStore,storeCatalog} from './store-availability.mjs?v=20261203-midland-units';
 import {subcategoryMarkup,bindSubcategoryDrag} from './subcategory-drag.mjs?v=20261119-garnish-sequence';
@@ -102,6 +102,8 @@ async function saveFixedBombQuantity(input){
 let signupLocations=[],signupWorkplaces=[],combinedArea='store';
 let signupNoticeEmail='';
 let authEmail='';
+// 초대 링크 (?signup=1&email=...): 가입 화면을 열고 이메일을 채워 둬요
+try{const q=new URLSearchParams(location.search);if(q.get('signup')==='1'){authEmail=String(q.get('email')||'').slice(0,200);queueMicrotask(()=>{try{if(!user){mode='signup';renderAuth();}}catch{}});}}catch{}
 let deliveryDatePending=false;
 let entryFactory=false;
 let db,user,profile,stores=[],catalog=[],draft=null,quantities={},orders=[],store='',date=defaultReceiptDate(),note='',dirty=false,busy=false,uncertain=false,category='',search='',mode='login',generation=0;
@@ -171,7 +173,9 @@ async function loadIdentity(){
  if(error||!data.user){previewRole='';ownerView=null;clearModuleState();user=null;profile=null;stores=[];catalog=[];receipts=[];receivingReviews=[];guides=[];receiptOrders=[];waste=[];dispatches=[];layoutRows=[],stockRules=[];catalogAll=[];photoURLs={};deliveryPrices=[];draft=null;orders=[];quantities={};dirty=false;uncertain=false;return;}
  const freshUser=data.user;if(user?.id!==freshUser.id){previewRole='';ownerView=null;clearModuleState();}
  const freshProfile=await result(db.from('kream_profiles').select('user_id,display_name,role,active,factory_manager,general_manager,store_manager').eq('user_id',freshUser.id).maybeSingle());
- if(epoch!==generation)return;user=freshUser;profile=freshProfile;if(['ko','en'].includes(user.user_metadata?.preferred_language)){lang=user.user_metadata.preferred_language;localStorage.setItem('kream-staff-language',lang);}
+ if(epoch!==generation)return;user=freshUser;profile=freshProfile;
+ // 계정 관리자 표시 (account_admin 칸이 아직 없는 서버에서도 앱이 멈추지 않게 따로 읽어요)
+ if(profile){try{const r=await db.from('kream_profiles').select('account_admin').eq('user_id',freshUser.id).maybeSingle();if(!r.error&&r.data)profile={...profile,account_admin:!!r.data.account_admin};}catch{}}if(['ko','en'].includes(user.user_metadata?.preferred_language)){lang=user.user_metadata.preferred_language;localStorage.setItem('kream-staff-language',lang);}
  if(!profile?.active){stores=[];catalog=[];orders=[];return;}
  {const memberships=await result(db.from('kream_memberships').select('store_id').eq('user_id',user.id));profile.store_ids=memberships.map(m=>m.store_id);}
  const s=await result(db.from('kream_stores').select('id,name').eq('active',true).order('name'));await loadCatalog();
