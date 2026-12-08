@@ -6,7 +6,7 @@ import {TEAM_STORES, STORE_COLORS, today, addDays, fmtDate, fmtRange, fmtTime, l
 import {teamBackend} from './team-data.mjs?v=20261202-k3';
 import {readAllRows} from './read-rows.mjs';
 import {cakeBoard, carriedSet, ORDER_DUE_MIN, CASH_DUE_MIN, orderStatus, missedOrders, soldOut, longSoldOut, staleCounts, factoryOut, lowMaterials, notReceived, attendance, openPunches, scheduleProblems, headline, ORDER_STORES, LONG_OUT_DAYS, STALE_COUNT_DAYS, MISSED_ORDER_DAYS, PEOPLE_DAYS} from './hr-logic.mjs?v=20261201-pr12-reviewed';
-import {renderAccounts} from './accounts.mjs?v=20261209-invite';
+import {renderAccounts} from './accounts.mjs?v=20261209-labels';
 import {pushState, enablePush, disablePush, PUSH_TOPICS} from './push.mjs?v=20261125-live-push';
 
 export const HR_ROLES = ['owner', 'manager', 'general_manager', 'manager_factory', 'manager_factory_staff', 'employee_factory_manager', 'factory_manager'];
