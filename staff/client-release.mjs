@@ -3,6 +3,16 @@ export function appBuildFromUrl(url){try{return new URL(url).searchParams.get('v
 export function appBuildFromHtml(html){
  return /<script\b[^>]*\bsrc=["'][^"']*\bapp\.mjs\?v=([^"'&]+)[^"']*["']/i.exec(html)?.[1]||null;
 }
+// CDN이 index.html을 잠깐 예전 것으로 줄 때가 있어요 (ops-build-check 값을 무시하고 캐시 HIT).
+// 그래서 날짜가 더 예전인 버전이나, 방금 그 버전으로 새로 불러왔는데도 다른 버전이 열린 경우는 '새 화면'이 아니에요.
+export function buildDate(build){return /^(\d{8})/.exec(String(build||''))?.[1]||null;}
+export function isNewerRelease(latest,build,requested=null){
+ if(!latest||!build||latest===build)return false;
+ if(requested&&requested===latest)return false;
+ const a=buildDate(latest),b=buildDate(build);
+ if(a&&b&&a<b)return false;
+ return true;
+}
 export function watchClientRelease({doc=globalThis.document,win=globalThis.window,fetcher=globalThis.fetch,prepareRefresh=async()=>true,isEligible=()=>true,build=null}={}){
  if(!doc?.body||!win?.location||!fetcher||!build){const stop=()=>{};stop.check=()=>{};return stop;}
  let checking=false,lastCheck=0,disposed=false;
@@ -17,7 +27,8 @@ export function watchClientRelease({doc=globalThis.document,win=globalThis.windo
    if(!response.ok||disposed)return;
    const latest=appBuildFromHtml(await response.text());
    if(disposed||!isEligible())return;
-   if(!latest||latest===build){doc.querySelector('#clientReleaseNotice')?.remove();return;}
+   let requested=null;try{requested=new URL(win.location.href).searchParams.get('ops-release');}catch{}
+   if(!isNewerRelease(latest,build,requested)){doc.querySelector('#clientReleaseNotice')?.remove();return;}
    if(doc.querySelector('#clientReleaseNotice'))return;
    const notice=doc.createElement('section');notice.id='clientReleaseNotice';notice.setAttribute('role','status');notice.setAttribute('style','position:fixed;top:8px;left:12px;right:12px;z-index:2147483001;max-width:620px;margin:auto;padding:12px;background:#fff0e7;color:#513c32;border:2px solid #ff4b29;border-radius:12px;box-shadow:0 3px 14px #0002');
    const english=doc.documentElement.lang==='en',message=doc.createElement('span'),button=doc.createElement('button');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {appBuildFromHtml,appBuildFromUrl,watchClientRelease} from '../client-release.mjs';
+import {appBuildFromHtml,appBuildFromUrl,watchClientRelease,isNewerRelease} from '../client-release.mjs';
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture({latest='next',build='current',save=async()=>true,offline=false,isEligible=()=>true}={}){
  const notices=[],navigations=[];
@@ -52,4 +52,13 @@ test('a release check finishing after sign-out cannot show a notice',async()=>{
  const stop=watchClientRelease({doc,win,build:'old',isEligible:()=>eligible,fetcher:()=>new Promise(resolve=>{resolveResponse=resolve;})});
  eligible=false;resolveResponse({ok:true,text:async()=>'<script src="app.mjs?v=new"></script>'});await settle();
  assert.equal(notices.length,0);stop();
+});
+test('a stale CDN copy of index.html never shows the new-screen notice',async()=>{
+ assert.equal(isNewerRelease('20261209-invite','20261209-invite'),false);
+ assert.equal(isNewerRelease('20261208-old','20261209-labels'),false);
+ assert.equal(isNewerRelease('20261210-next','20261209-labels'),true);
+ assert.equal(isNewerRelease('20261209-invite','20261209-labels','20261209-invite'),false);
+ assert.equal(isNewerRelease('20261209-labels','20261209-invite'),true);
+ const old=fixture({latest:'20261208-old',build:'20261209-labels'});await settle();assert.equal(old.notices.length,0);old.stop();
+ const fresh=fixture({latest:'20261210-next',build:'20261209-labels'});await settle();assert.equal(fresh.notices.length,1);fresh.stop();
 });
